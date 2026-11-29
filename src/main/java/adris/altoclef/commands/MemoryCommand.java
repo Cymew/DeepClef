@@ -33,7 +33,7 @@ public final class MemoryCommand extends Command {
                 memory.query(db->db.mapContext(dim,value),"地图不可用。",s->show.accept(s.isEmpty()?"本维度暂无匹配地点。":s));
             }
             case "world" -> memory.query(db->db.world(value,5),List.<String>of("世界记录不可用。"),lines);
-            case "recall" -> memory.query(db->db.recall(value,5),List.<String>of("角色记忆不可用。"),lines);
+            case "recall" -> memory.query(db->db.recallAll(value,5),List.<String>of("角色记忆不可用。"),lines);
             case "status" -> memory.query(db->db.status(),"记忆状态不可用。",show);
             case "note" -> {
                 if(value.isEmpty()) show.accept("用法 @memory note <本世界的项目进度>");
@@ -44,7 +44,7 @@ public final class MemoryCommand extends Command {
                 else memory.mark(value,show);
             }
             case "forget" -> {
-                String id=value.toUpperCase(Locale.ROOT);
+                String id=value.startsWith("g/") || value.startsWith("w/")?value:value.toUpperCase(Locale.ROOT);
                 memory.query(db->{db.forget(id);return "已遗忘 "+id;},"请填写 @memory recall 显示的记忆 ID。",show);
             }
             case "import-legacy" -> DeepSeekAgent.importLegacy(mod,show);

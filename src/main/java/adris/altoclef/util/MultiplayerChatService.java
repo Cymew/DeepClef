@@ -33,7 +33,7 @@ public final class MultiplayerChatService {
     private boolean playerSocial = true;
     private final PlayerConversation conversation = new PlayerConversation();
     private java.util.concurrent.CompletableFuture<DeepSeekApi.ChatResult> playerRequest;
-    private boolean playerSending;
+    private boolean playerSending,readingMemories;
     private long playerChatGeneration, nextPlayerChat;
     private long invitedNight = Long.MIN_VALUE, nextSleepInvite;
     private static final String PLAYER_SOCIAL_PROMPT = """
@@ -206,7 +206,7 @@ public final class MultiplayerChatService {
 
     String recentPlayerExchange() { return playerSocialEnabled() ? conversation.lastExchange() : ""; }
 
-    public boolean consideringPlayerChat() { return playerRequest != null || playerSending; }
+    public boolean consideringPlayerChat() { return readingMemories || playerRequest != null || playerSending; }
 
     void inviteToSleep() {
         if (!playerSocialEnabled() || connection.getOnlinePlayers().size() < 2 || now() < nextSleepInvite) return;
@@ -224,11 +224,12 @@ public final class MultiplayerChatService {
     }
 
     boolean playerChatHasTurn(long time) {
-        return (playerRequest != null || !playerSending && time >= nextPlayerChat && conversation.due(time)) && playerSocialEnabled();
+        return (readingMemories || playerRequest != null || !playerSending && time >= nextPlayerChat && conversation.due(time)) && playerSocialEnabled();
     }
 
     private void resetPlayerChat() {
         playerChatGeneration++;
+        readingMemories=false;
         var old = playerRequest;
         playerRequest = null;
         playerSending = false;
@@ -239,16 +240,24 @@ public final class MultiplayerChatService {
 
     private void tickPlayerChat() {
         long time = now();
-        if (playerRequest != null || playerSending || time < nextPlayerChat || mod.playerRoutine().planning()
+        if (readingMemories || playerRequest != null || playerSending || time < nextPlayerChat || mod.playerRoutine().planning()
                 || !mod.getModSettings().hasDeepSeekApiKey()) return;
         var batch = conversation.ready(time);
         if (batch == null) return;
         String prompt = batch.prompt(mod.getPlayer().getName().getString(), mod.playerRoutine().visibleActivity(mod));
         var query = String.join(" ", batch.lines().stream().map(PlayerConversation.Message::text).toList());
+        long ticket=playerChatGeneration, received=latestId();
+        readingMemories=true;
+        mod.memory().context(query,memories->{
+            if(ticket!=playerChatGeneration) return;
+            readingMemories=false;
+            if(!playerSocialEnabled() || latestId()!=received) return;
+            startSocialReview(batch,query,prompt+"\n历史参考："+memories,time,ticket,received);
+        });
+    }
+    private void startSocialReview(PlayerConversation.Batch batch,String query,String prompt,long time,long ticket,long received){
         var cards = SeedKnowledge.book().search(query, "", "");
         var turn = new SeedKnowledgeTurn(PLAYER_SOCIAL_PROMPT, prompt, cards);
-        long ticket = playerChatGeneration;
-        long received = latestId();
         playerRequest = turn.start(Minecraft.getInstance(), () -> ticket == playerChatGeneration && playerSocialEnabled()
                         && latestId() == received, bytes -> mod.playerRoutine().reserveChat(now(), bytes),
                 input -> DeepSeekApi.quickJson(mod.getModSettings(), List.of(DeepSeekApi.ChatMessage.system(PLAYER_SOCIAL_PROMPT),
@@ -272,12 +281,17 @@ public final class MultiplayerChatService {
                 return;
             }
             nextPlayerChat = now() + SEND_COOLDOWN_MS;
-            if (reply.isEmpty()) { conversation.considered(batch, ""); return; }
+            String dialogue=String.join("\n",batch.lines().stream().map(line->line.sender()+"："+line.text()).toList());
+            if (reply.isEmpty()) {
+                mod.memory().turn(dialogue,"未发言","");
+                conversation.considered(batch, ""); return;
+            }
             playerSending = true;
             send(reply, batch.first().recipient(), outcome -> {
                 if (ticket != playerChatGeneration) return;
                 playerSending = false;
                 boolean submitted = outcome.startsWith("已提交服务器");
+                mod.memory().turn(dialogue,reply,outcome);
                 conversation.considered(batch, submitted ? reply : "");
                 if (!submitted) mod.logWarning(outcome);
                 nextPlayerChat = now() + SEND_COOLDOWN_MS;

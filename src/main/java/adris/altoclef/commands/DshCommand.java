@@ -30,7 +30,7 @@ public class DshCommand extends Command {
             Minecraft.getInstance().execute(() -> Minecraft.getInstance().gui.setScreen(new DeepSeekKeyScreen(s)));
         }
         mod.log("Endpoint: " + s.getDeepSeekBaseUrl());
-        mod.log("Model: " + s.getDeepSeekModel() + "（上下文窗口 1,000,000 tokens）");
+        mod.log("Model: " + s.getDeepSeekModel() + "（上下文窗口 " + s.contextWindow() + " tokens）");
         mod.log("MaxTokens/请求: " + s.getDeepSeekMaxTokens()
                 + " | 超时: " + s.getDeepSeekTimeoutSeconds() + "s"
                 + " | 压缩阈值: " + Math.round(s.getDeepSeekCompactionThreshold() * 100) + "%");
@@ -40,8 +40,8 @@ public class DshCommand extends Command {
         mod.log("- 对话轮次: " + ctx.turns + " | 历史消息: " + ctx.messages.size() + " 条");
         mod.log("- 累计 tokens: " + ctx.promptTokens + " 输入 + " + ctx.completionTokens + " 输出");
         long estimated = estimateContextTokens(ctx);
-        long pct = Math.round(estimated * 1000.0 / 1_000_000L);
-        mod.log("- 上下文占用估算: ~" + estimated + " / 1,000,000 tokens (" + (pct / 10.0) + "%)");
+        long pct = Math.round(estimated * 1000.0 / s.contextWindow());
+        mod.log("- 上下文占用估算: ~" + estimated + " / " + s.contextWindow() + " tokens (" + (pct / 10.0) + "%)");
         mod.log("- 已压缩: " + ctx.compactions + " 次"
                 + (ctx.summaries.isEmpty() ? "" : "（最近摘要: " + shortSummary(ctx) + "）"));
         mod.log("- 存储位置: " + DshContextStore.contextPath(mod));

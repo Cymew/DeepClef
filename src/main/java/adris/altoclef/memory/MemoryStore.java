@@ -56,6 +56,11 @@ public final class MemoryStore implements AutoCloseable {
                 exec("CREATE TABLE IF NOT EXISTS role.request(id INTEGER PRIMARY KEY AUTOINCREMENT, started INTEGER, input INTEGER DEFAULT 0, output INTEGER DEFAULT 0)");
                 exec("CREATE TABLE IF NOT EXISTS role.usage(input INTEGER,output INTEGER)");
                 exec("INSERT INTO role.usage SELECT 0,0 WHERE NOT EXISTS(SELECT 1 FROM role.usage)");
+                exec("CREATE TABLE IF NOT EXISTS turn_queue(id INTEGER PRIMARY KEY AUTOINCREMENT, evidence TEXT NOT NULL)");
+                for(String schema:List.of("main","role")){
+                    exec("CREATE TABLE IF NOT EXISTS "+schema+".lesson(id TEXT PRIMARY KEY,title TEXT UNIQUE NOT NULL,body TEXT NOT NULL)");
+                    exec("CREATE TABLE IF NOT EXISTS "+schema+".lesson_link(a TEXT,b TEXT,PRIMARY KEY(a,b))");
+                }
                 exec("PRAGMA main.user_version=1"); exec("PRAGMA role.user_version=1");
             });
             maintain(0);
@@ -178,8 +183,23 @@ public final class MemoryStore implements AutoCloseable {
         });
     }
 
+    public List<String> recallAll(String query,int limit) throws SQLException {
+        var result=new ArrayList<String>();
+        for(var n:candidates(query,limit,false)) result.add("["+n.id()+"] "+n.title()+" · "+n.body());
+        result.addAll(recall(query,limit));
+        return result.stream().limit(limit).toList();
+    }
     public void forget(Experience item) throws SQLException { forget(item.name()); }
     public void forget(String id) throws SQLException {
+        if(id.startsWith("g/") || id.startsWith("w/")){
+            String schema=id.startsWith("g/")?"role":"main";
+            transaction(()->{
+                if(scalar("SELECT count(*) FROM "+schema+".lesson WHERE id=?",id)==0) throw new SQLException("未知记忆");
+                exec("DELETE FROM "+schema+".lesson WHERE id=?",id);
+                for(String scope:List.of("main","role")) exec("DELETE FROM "+scope+".lesson_link WHERE a=? OR b=?",id,id);
+            });
+            return;
+        }
         if(id.startsWith(DiveTrace.PREFIX)) {
             var steps=DiveTrace.decode(id.substring(DiveTrace.PREFIX.length()));
             if(!DiveTrace.supported(steps,steps)) throw new IllegalArgumentException("未知的记忆 ID");
@@ -283,9 +303,73 @@ public final class MemoryStore implements AutoCloseable {
         });
     }
 
+    void enqueueTurn(String text) throws SQLException {
+        exec("INSERT INTO turn_queue(evidence) VALUES(?)",text);
+    }
+    Map<Integer,String> turnBatch() throws SQLException {
+        var batch=new LinkedHashMap<Integer,String>();
+        try(var p=statement("SELECT id,evidence FROM turn_queue ORDER BY id LIMIT 6");var r=p.executeQuery()){
+            while(r.next()) batch.put(r.getInt(1),r.getString(2));
+        }
+        return batch;
+    }
+    record Candidate(String id,String title,String body) {}
+    List<Candidate> candidates(String query,int limit,boolean references) throws SQLException {
+        var notes=new ArrayList<Candidate>();
+        for(String schema:List.of("main","role")){
+            try(var p=statement("SELECT id,title,body FROM "+schema+".lesson ORDER BY rowid DESC");var r=p.executeQuery()){
+                while(r.next()) notes.add(new Candidate(r.getString(1),r.getString(2),r.getString(3)));
+            }
+        }
+        if(references){
+            try(var p=statement("SELECT id,label,detail FROM fact WHERE state IN ('marked','reported','confirmed') ORDER BY rowid DESC LIMIT 96");var r=p.executeQuery()){
+                while(r.next()) notes.add(new Candidate("f/"+r.getString(1),r.getString(2),shorten(r.getString(3),160)));
+            }
+            for(var c:SeedKnowledge.book().cards()) notes.add(new Candidate("seed/"+c.id(),c.title(),c.summary()));
+            try(var p=statement("SELECT item FROM role.entry WHERE archived=0");var r=p.executeQuery()){
+                while(r.next()){
+                    var e=Experience.valueOf(r.getString(1));
+                    notes.add(new Candidate("e/"+e.name(),e.topic,e.body));
+                }
+            }
+        }
+        var terms=SeedKnowledge.terms(query);
+        var scores=new HashMap<String,Integer>();
+        for(var n:notes){
+            var tokens=SeedKnowledge.terms(n.title()+" "+n.body());
+            tokens.retainAll(terms);
+            scores.put(n.id(),tokens.size());
+        }
+        return notes.stream().filter(n->scores.get(n.id())>0 || query.isBlank())
+                .sorted(Comparator.comparingInt((Candidate n)->scores.get(n.id())).reversed()).limit(limit).toList();
+    }
+    void publishTurns(Map<Integer,String> batch,List<TurnReview.Note> notes,long input,long output) throws SQLException {
+        transaction(()->{
+            for(int id:batch.keySet()){
+                if(scalar("SELECT count(*) FROM turn_queue WHERE id=?",id)!=1) throw new SQLException("回合已处理");
+                exec("DELETE FROM turn_queue WHERE id=?",id);
+            }
+            for(var note:notes){
+                String schema=note.global()?"role":"main";
+                String table=schema+".lesson";
+                String id=(note.global()?"g/":"w/")+UUID.randomUUID();
+                exec("INSERT INTO "+table+" VALUES(?,?,?) ON CONFLICT(title) DO UPDATE SET body=excluded.body",id,note.title(),note.body());
+                try(var p=statement("SELECT id FROM "+table+" WHERE title=?",note.title());var r=p.executeQuery()){
+                    if(!r.next()) throw new SQLException("缺少记忆节点");
+                    id=r.getString(1);
+                }
+                for(String target:note.links()) if(!target.equals(id)){
+                    String edgeSchema=(target.startsWith("w/") || target.startsWith("f/"))?"main":schema;
+                    exec("INSERT OR IGNORE INTO "+edgeSchema+".lesson_link VALUES(?,?)",id,target);
+                }
+            }
+            exec("UPDATE role.usage SET input=input+?,output=output+?",input,output);
+        });
+    }
+
     public String status() throws SQLException {
-        return "世界事件 "+scalar("SELECT count(*) FROM fact")+"，待整理 "+
-                scalar("SELECT count(*) FROM fact WHERE reviewed=0 AND signal!='NONE'")+"，本小时整理请求 "+
+        return "待提炼回合 "+scalar("SELECT count(*) FROM turn_queue")+"，习得记忆（全局/本档）"+scalar("SELECT count(*) FROM role.lesson")+"/"+scalar("SELECT count(*) FROM lesson")+"，世界事件 "+scalar("SELECT count(*) FROM fact")+"，待整理 "+
+                scalar("SELECT count(*) FROM fact WHERE reviewed=0 AND signal!='NONE'")+"，本小时固定事件/地图整理请求 "+
                 scalar("SELECT count(*) FROM role.request WHERE started>?",System.currentTimeMillis()-3600000)+
                 "/4，后台累计回报输入 / 输出 tokens "+scalar("SELECT input FROM role.usage")+" / "+scalar("SELECT output FROM role.usage");
     }
@@ -298,6 +382,7 @@ public final class MemoryStore implements AutoCloseable {
                 "战利品是什么","修到哪","建到哪","还剩多少").stream().anyMatch(query::contains);
         var memories=localOnly?List.<String>of():recall(query,Math.min(3,5-facts.size()));
         List<String> parts=new ArrayList<>();
+        for(var note:candidates(query,3,false)) parts.add("习得记忆："+note.title()+" · "+note.body());
         if(facts.isEmpty()) parts.add("本世界暂无匹配的事实。");
         for(String line:facts) parts.add("本世界 "+shorten(line,105));
         for(String line:memories) parts.add("角色 "+shorten(line.replaceFirst("DIVE-[A-Z_-]+","实测顺序"),85));

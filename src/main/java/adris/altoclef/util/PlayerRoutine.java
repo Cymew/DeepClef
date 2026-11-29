@@ -400,6 +400,7 @@ public final class PlayerRoutine {
                 }
                 if (mail != null) {
                     mod.log("玩家回复：" + choice.reply());
+                    mod.memory().turn(mail,"玩家回复",choice.reply());
                     decisions.acknowledge(mail);
                 }
                 if ((choice.surveyOnly() && selection.search() == null) || (option.survival == null && option.floor == null)) {
@@ -410,10 +411,11 @@ public final class PlayerRoutine {
                         stationaryTurns++;
                         nextIdleDecision = now() + 3_000;
                     }
+                    mod.memory().turn(mail,goal,receipt);
                     idleScene = idle;
                     return;
                 }
-                execute(mod, option, choice.reason(), mail == null);
+                execute(mod, option, choice.reason(), mail == null,mail);
             }));
         });
     }
@@ -623,17 +625,21 @@ public final class PlayerRoutine {
     }
 
     private void execute(AltoClef mod, Option option, String reason, boolean trackProject) {
+        execute(mod,option,reason,trackProject,"");
+    }
+    private void execute(AltoClef mod,Option option,String reason,boolean trackProject,String dialogue){
         goal = option.label + "（" + reason + "）";
         mod.log("自主目标：" + goal);
         if (option.survival != null) {
             var action = option.survival;
             action.begin(mod.getPlayer());
-            runOwned(mod, action, () -> action.receipt(mod), trackProject);
+            runOwned(mod, action, () -> action.receipt(mod), trackProject,dialogue);
             return;
         }
         BlockPos floor = option.floor;
         if (!standable(mod, floor)) {
             receipt = "现场已变化，所选落脚点需要重新观察";
+            mod.memory().turn(dialogue,goal,receipt);
             return;
         }
         GetToXZTask owned = new GetToXZTask(floor.getX(), floor.getZ());
@@ -643,7 +649,7 @@ public final class PlayerRoutine {
             else failures.merge(floor, 1, Integer::sum);
             return (arrived ? "已到达 " : "未到达 ") + floor.above().toShortString()
                     + "，实际 " + mod.getPlayer().blockPosition().toShortString();
-        }, trackProject);
+        }, trackProject,dialogue);
     }
 
     private void resumeProgress(AltoClef mod, Map<String,Integer> stock,
@@ -709,6 +715,10 @@ public final class PlayerRoutine {
     }
 
     private void runOwned(AltoClef mod, Task owned, java.util.function.Supplier<String> outcome, boolean trackProject) {
+        runOwned(mod,owned,outcome,trackProject,"");
+    }
+    private void runOwned(AltoClef mod,Task owned,java.util.function.Supplier<String> outcome,boolean trackProject,String dialogue){
+        String actionGoal=goal;
         if(travelReview!=null) travelReview.cancel(true);
         travelReview=null;
         nextTravelReview=mod.getPlayer().tickCount+200;
@@ -750,6 +760,7 @@ public final class PlayerRoutine {
                     }
                 } else if (search.retryLater()) retryAfter.put(search.label(), now() + 90_000);
             } else if (owned instanceof SurvivalAction action && action.retryLater()) retryAfter.put(action.label(), now() + 30_000);
+            mod.memory().turn(dialogue,actionGoal,receipt);
             ownedTask = null;
             mod.log(receipt);
         });

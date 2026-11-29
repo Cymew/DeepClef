@@ -10,7 +10,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(TitleScreen.class)
-public class EntryMixin {
+public abstract class EntryMixin extends net.minecraft.client.gui.screens.Screen {
+    protected EntryMixin(net.minecraft.network.chat.Component title) { super(title); }
+
+    @Inject(at = @At("TAIL"), method = "init()V")
+    private void deepclefConfig(CallbackInfo info) {
+        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(
+                net.minecraft.network.chat.Component.literal("DeepClef 配置"),
+                b -> net.minecraft.client.Minecraft.getInstance().gui.setScreen(new adris.altoclef.ui.DeepClefHub(this)))
+                .bounds(6, 6, 88, 20).build());
+    }
+
 
     private static boolean _initialized = false;
 

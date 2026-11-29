@@ -51,7 +51,7 @@ public class DeepSeekAgent {
         thread.setDaemon(true);
         return thread;
     });
-    private static final long CONTEXT_WINDOW = 1_000_000L;
+
     private static final long TOOL_TIMEOUT_MINUTES = 20;
 
     private static volatile boolean busy = false;
@@ -555,7 +555,12 @@ public class DeepSeekAgent {
         mod.memory().foregroundStarting();
         lengthRetryUsed = false;
         lengthRetryPending = false;
-        thinking = chatOrigin ? AgentThinking.LOW : AgentThinking.forInstruction(instruction, messages);
+        thinking = switch (String.valueOf(mod.getModSettings().thinkingDefault())) {
+            case "QUICK" -> AgentThinking.QUICK;
+            case "LOW" -> AgentThinking.LOW;
+            case "HIGH" -> AgentThinking.HIGH;
+            default -> chatOrigin ? AgentThinking.LOW : AgentThinking.forInstruction(instruction, messages);
+        };
         if(chatOrigin || mod.getButler().hasCurrentUser()) { startRequestedAction(standaloneDoor); return; }
         long epoch=requestEpoch.incrementAndGet();
         mod.memory().context(instruction,contextText -> {
@@ -604,7 +609,7 @@ public class DeepSeekAgent {
             finalize("已达最大步数限制（" + maxSteps + " 步）。对话已保存，可输入 @ds 继续 接着做");
             return;
         }
-        if (!skipNextCompaction && estimateTokens() >= mod.getModSettings().getDeepSeekCompactionThreshold() * CONTEXT_WINDOW
+        if (!skipNextCompaction && estimateTokens() >= mod.getModSettings().getDeepSeekCompactionThreshold() * mod.getModSettings().contextWindow()
                 && messages.size() > 8) {
             compactAndContinue();
             return;
@@ -683,6 +688,7 @@ public class DeepSeekAgent {
                 executeTools(calls, 0);
                 return;
             }
+            mod.memory().turn(latestInstruction,"助手答复",result.answer());
             if (!completedBackgroundActions.isEmpty()) { stepNext(); return; }
             if (hasLiveObservations()) {
                 waitingForBackground=true;
@@ -737,6 +743,7 @@ public class DeepSeekAgent {
         activeCalls = calls;
         activeIndex = index;
         DeepSeekApi.ToolCall call = calls.get(index);
+        String turnInstruction=latestInstruction;
         AgentToolGate.Ticket ticket=toolGate.open(calls,index);
         activeTicket=ticket;
         waitingTask=null;
@@ -746,6 +753,7 @@ public class DeepSeekAgent {
             if (finished || cancelled || !ownsWorld()) return;
             AgentToolGate.Completion ownership=toolGate.complete(ticket);
             if (ownership==AgentToolGate.Completion.STALE) return;
+            mod.memory().turn(turnInstruction,call.name()+" "+call.argumentsJson(),r);
             if (call.name().equals("altoclef_walk") && r.startsWith("未到达目标 XZ")) needsRouteReplan = true;
             if (ownership==AgentToolGate.Completion.DEFERRED) {
                 completedBackgroundActions.add(call.name()+" ("+call.id()+"): "+r);

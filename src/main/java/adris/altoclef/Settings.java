@@ -752,6 +752,16 @@ public class Settings implements IFailableConfigFile {
         this.deepseekOverlayScale = Math.max(0.4f, Math.min(2.0f, scale));
     }
 
+    private String deepseekThinkingDefault = "AUTO";
+    private int deepseekContextWindow = 1_000_000;
+    public String thinkingDefault() { return deepseekThinkingDefault; }
+    public int contextWindow() { return Math.clamp(deepseekContextWindow, 16_000, 1_000_000); }
+    public void configureAgent(String effort, int window, int rounds) {
+        deepseekThinkingDefault = effort;
+        deepseekContextWindow = Math.clamp(window,16_000,1_000_000);
+        deepseekMaxSteps = Math.clamp(rounds,1,400);
+    }
+
     public int getDeepSeekMaxSteps() {
         return Math.max(1, Math.min(400, deepseekMaxSteps));
     }

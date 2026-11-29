@@ -43,12 +43,42 @@ public final class MemoryRegression {
         check(book.search("我家的箱子在哪里", "没有床", "story/smelt_iron").isEmpty(), "local fact never uses seed fallback");
         check(book.search("你好", "", "").isEmpty() && !book.lookup("missing.id").contains("适用情境："), "unrelated or absent card");
         Path temp=Files.createTempDirectory("deepclef-memory-regression-");
-        try {run(temp);} finally {
+        adris.altoclef.ui.ArchiveReaderRegression.run(temp);
+        try {run(temp);turnLessons(temp);} finally {
             try(var paths=Files.walk(temp)) {
                 for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(p);
             }
         }
         System.out.println("Memory regression passed: "+checks+" checks");
+    }
+    static void turnLessons(Path root) throws Exception {
+        var save=Files.createDirectory(root.resolve("turns"));
+        var profile=UUID.randomUUID();
+        var scope=MemoryScope.resolve(root,save,null,profile);
+        try(var store=new MemoryStore(scope)){
+            store.enqueueTurn("你好");
+            var batch=store.turnBatch();
+            store.publishTurns(batch,TurnReview.parse("{\"notes\":[]}",batch,List.of()),0,0);
+            check(store.turnBatch().isEmpty() && store.candidates("",5,false).isEmpty(),"skip creates no memory");
+            store.enqueueTurn("熔炼完成回收高炉");
+            batch=store.turnBatch();
+            int id=batch.keySet().iterator().next();
+            var known=store.candidates("高炉",12,true);
+            String json="""
+                {"notes":[{"turn":%d,"quote":"回收高炉","scope":"global","title":"回收高炉","body":"远行前回收高炉","links":["seed/survival.workstations"]}]}
+                """.formatted(id);
+            var evidence=batch;
+            reject(()->TurnReview.parse(json.replace("回收高炉","挖钻石"),evidence,known),"invented evidence rejected");
+            store.publishTurns(batch,TurnReview.parse(json,batch,known),3,2);
+            check(store.context("高炉").contains("远行前回收高炉"),"learned experience recalled");
+            reject(()->store.publishTurns(evidence,List.of(),0,0),"duplicate callback rejected");
+            store.enqueueTurn("家里高炉放在门外");
+            store.publishTurns(store.turnBatch(),List.of(new TurnReview.Note(false,"本档高炉","高炉在门外",List.of())),0,0);
+        }
+        try(var other=new MemoryStore(MemoryScope.resolve(root,Files.createDirectory(root.resolve("turns2")),null,profile))){
+            String ctx=other.context("高炉");
+            check(ctx.contains("远行前回收高炉") && !ctx.contains("高炉在门外"),"world isolation with shared experience");
+        }
     }
     static void run(Path root) throws Exception {
         var actor=UUID.randomUUID();

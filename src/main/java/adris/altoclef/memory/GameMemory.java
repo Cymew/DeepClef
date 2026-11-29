@@ -28,6 +28,10 @@ public final class GameMemory {
         final MemoryScope scope;
         final MemoryReview.Fence fence=new MemoryReview.Fence();
         Object activeBatch;
+        boolean reviewingTurns;
+        volatile long turnGeneration;
+        int nextTurnCheck;
+        CompletableFuture<?> turnRequest;
         MemoryStore store; // accessed only by io
         CompletableFuture<?> request;
 
@@ -76,6 +80,10 @@ public final class GameMemory {
     public void cancelReview() {
         var s=session;
         if(s==null) return;
+        s.turnGeneration++;
+        s.reviewingTurns=false;
+        if(s.turnRequest!=null) s.turnRequest.cancel(true);
+        s.turnRequest=null;
         s.fence.cancel();
         s.activeBatch=null;
         if(s.request!=null) s.request.cancel(true);
@@ -117,6 +125,64 @@ public final class GameMemory {
         query(db -> db.context(question)+"\n本档地图（"+dimension+"）："+db.mapContext(dimension),"本世界记忆暂不可用。",reply);
     }
 
+    // Called on the client thread with just the visible exchange and action receipt.
+    public void turn(String dialogue,String action,String result){
+        var s=session;
+        if(s==null || !mod.getModSettings().memoryReviewEnabled() || !mod.getModSettings().hasDeepSeekApiKey()) return;
+        String evidence="对话："+excerpt(dialogue)+"\n行动："+excerpt(action)+"\n结果："+excerpt(result);
+        io.execute(()->{
+            try{if(s.store!=null) s.store.enqueueTurn(evidence);}
+            catch(Exception e){warn(s,"暂存回合",e);}
+        });
+    }
+    private static String excerpt(String text){
+        if(text==null) return "";
+        if(text.length()<=1600) return text;
+        return text.substring(0,800)+"…"+text.substring(text.length()-800);
+    }
+    private boolean turnReviewAllowed(){
+        var settings=mod.getModSettings();
+        return settings.memoryReviewEnabled() && settings.hasDeepSeekApiKey() && !mod.backgroundPaused()
+                && (!settings.memoryReviewIdleOnly() || !DeepSeekAgent.isBusy() && !mod.playerRoutine().planning());
+    }
+    private void reviewTurns(Session s){
+        long generation=++s.turnGeneration;
+        s.reviewingTurns=true;
+        var client=Minecraft.getInstance();
+        io.execute(()->{
+            try{
+                var batch=s.store==null?Map.<Integer,String>of():s.store.turnBatch();
+                if(batch.isEmpty()){client.execute(()->{if(s.turnGeneration==generation) s.reviewingTurns=false;});return;}
+                var known=s.store.candidates(String.join(" ",batch.values()),16,true);
+                var prompt=TurnReview.prompt(batch,known);
+                client.execute(()->{
+                    if(session!=s || s.turnGeneration!=generation) return;
+                    if(!turnReviewAllowed()){s.reviewingTurns=false;return;}
+                    try{
+                        var future=DeepSeekApi.quickJson(mod.getModSettings(),prompt,2048);
+                        s.turnRequest=future;
+                        future.whenComplete((reply,error)->io.execute(()->{
+                            if(session!=s || s.turnGeneration!=generation) return;
+                            try{
+                                if(error!=null || reply==null || !reply.ok() || !"stop".equals(reply.finishReason()))
+                                    throw new java.io.IOException("调用未完成，保留待整理回合");
+                                var notes=TurnReview.parse(reply.answer(),batch,known);
+                                if(s.turnGeneration!=generation) return;
+                                s.store.publishTurns(batch,notes,reply.promptTokens(),reply.completionTokens());
+                                client.execute(()->{if(s.turnGeneration!=generation) return;s.reviewingTurns=false;s.nextTurnCheck=1;s.turnRequest=null;});
+                            }catch(Exception e){turnFailure(s,generation,e);}
+                        }));
+                    }catch(Exception e){turnFailure(s,generation,e);}
+                });
+            }catch(Exception e){turnFailure(s,generation,e);}
+        });
+    }
+    private void turnFailure(Session s,long generation,Exception e){
+        if(s.turnGeneration!=generation) return;
+        warn(s,"提炼回合",e);
+        Minecraft.getInstance().execute(()->{if(s.turnGeneration!=generation) return;s.reviewingTurns=false;s.turnRequest=null;s.nextTurnCheck=600;});
+    }
+
     private String dim() {return mod.level().dimension().identifier().toString();}
     private String pos() {return mod.getPlayer().blockPosition().toShortString();}
     public void record(UUID id,String state,String label,String detail,Signal signal) {
@@ -152,6 +218,10 @@ public final class GameMemory {
             io.execute(() -> {
                 try { if(s.store!=null) s.store.maintain(delta); } catch(Exception e) {warn(s,"维护",e);}
             });
+        }
+        if(--s.nextTurnCheck<=0 && !s.reviewingTurns){
+            s.nextTurnCheck=20;
+            if(turnReviewAllowed()) reviewTurns(s);
         }
         if(++sampleTicks%5==0) observe();
         if(--untilReview<=0) {

@@ -64,7 +64,7 @@ public final class SeedKnowledge {
     }
 
     private static boolean blank(String s) { return s == null || s.isBlank(); }
-    private static Set<String> terms(String text) {
+    static Set<String> terms(String text) {
         var set = new HashSet<String>();
         String normalized = text.toLowerCase(Locale.ROOT).replace("打龙", "打末影龙").replace("屠龙", "打末影龙")
                 .replace("过夜", "天黑").replace("第一晚", "第一夜 天黑").replace("地狱", "下界")
@@ -80,6 +80,9 @@ public final class SeedKnowledge {
     }
 
     public Optional<Card> find(String id) { return Optional.ofNullable(entries.get(id)).map(Entry::card); }
+    public List<Card> cards() {
+        return entries.values().stream().map(Entry::card).sorted(Comparator.comparing(Card::id)).toList();
+    }
     public int size() { return entries.size(); }
 
     private static boolean localFact(String q) {

@@ -162,6 +162,11 @@ public class WorldModeRegression {
         }
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
+        var hubSettings=new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                "{\"deepseekContextWindow\":128000,\"deepseekThinkingDefault\":\"HIGH\",\"deepseekMaxSteps\":240}",
+                adris.altoclef.Settings.class);
+        if(hubSettings.contextWindow()!=128000 || !hubSettings.thinkingDefault().equals("HIGH") || hubSettings.getDeepSeekMaxSteps()!=240)
+            throw new AssertionError("Saved title-screen settings did not load");
         Local mod = new Local();
         var commands = new CommandExecutor(mod);
         commands.registerNewCommand(new adris.altoclef.commands.DsCommand());
