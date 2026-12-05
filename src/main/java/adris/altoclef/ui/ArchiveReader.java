@@ -60,6 +60,12 @@ final class ArchiveReader {
                 readLessons(db,"存档习得记忆",nodes,links);
                 Set<String> tables=new HashSet<>();
                 rows(db,"SELECT name FROM sqlite_master WHERE type='table'",r->tables.add(r.getString(1)));
+                if(tables.contains("play_place"))
+                    rows(db,"SELECT id,dim,x,y,z FROM play_place ORDER BY dim,x,y,z",r->{
+                        String position=r.getInt(3)+", "+r.getInt(4)+", "+r.getInt(5);
+                        nodes.add(new Node("游玩区域",r.getString(1),"区域 · "+position,
+                                r.getString(2)+" · 16×16×16 区域起点 "+position));
+                    });
                 if(tables.contains("atlas")){
                     rows(db,"SELECT dim,x,z,at,summary FROM atlas WHERE summary<>'' ORDER BY dim,x,z",r->{
                         String key="atlas/"+r.getString(1)+"/"+r.getInt(2)+"/"+r.getInt(3);

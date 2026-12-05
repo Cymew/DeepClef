@@ -1,6 +1,11 @@
 package adris.altoclef.portal;
 
 import adris.altoclef.tasks.construction.compound.PortalCastPlan;
+import adris.altoclef.tasks.construction.compound.PortalFinishPlan;
+import adris.altoclef.tasks.construction.PortalBucketTask;
+import adris.altoclef.util.helpers.LavaNavigationGuard;
+import adris.altoclef.util.helpers.LavaEscapeRoute;
+import adris.altoclef.tasks.construction.compound.PortalLavaSurvey;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -55,15 +60,170 @@ public final class PortalCastingRegression {
         for (var b : List.of(Blocks.AIR, Blocks.WATER, Blocks.LAVA)) {
             bindTags.invoke(BuiltInRegistries.BLOCK.wrapAsHolder(b), List.of(BlockTags.WASHED_AWAY_BY_FLUIDS));
         }
+        bindTags.invoke(BuiltInRegistries.BLOCK.wrapAsHolder(Blocks.OBSIDIAN), List.of(BlockTags.NETHER_PORTAL_FRAME));
         lavaContact = LiquidBlock.class.getDeclaredMethod("shouldSpreadLiquid", Level.class, BlockPos.class, BlockState.class);
         lavaContact.setAccessible(true);
         miningThroughWater();
+        undergroundSurvey();
+        flowHazardsAndEscape();
         for (Direction face : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
             for (int depth : new int[]{1, 2, 4}) run(face, depth, true);
             run(face, 3, true); // Mixed bottom: one natural obsidian, one block to cast.
             run(face, 1, false);
         }
         System.out.println("Portal casting checks passed: " + checks);
+    }
+
+    private static void flowHazardsAndEscape() {
+        var cells = new HashMap<BlockPos, BlockState>();
+        BlockState rock = Blocks.STONE.defaultBlockState(), air = Blocks.AIR.defaultBlockState();
+        BlockState lava = Blocks.LAVA.defaultBlockState(), water = Blocks.WATER.defaultBlockState();
+        var at = (java.util.function.Function<BlockPos, BlockState>) p -> cells.getOrDefault(p, air);
+        BlockPos scoop = new BlockPos(0, 10, 0);
+        BlockPos bank = scoop.north().above();
+        cells.put(scoop.below(), rock);
+        cells.put(scoop.east(), lava);
+        cells.put(bank.below(), rock);
+        check(LavaNavigationGuard.reaches(at, scoop), "temporarily empty bucket hole is in the lava envelope");
+        check(LavaNavigationGuard.reaches(at, scoop.west().west()), "horizontal spread includes short chained flow");
+        check(LavaNavigationGuard.reaches(at, scoop.east().below()), "lava can fall into an apparently empty step");
+        check(!LavaNavigationGuard.reaches(at, scoop.east().above()), "lava does not flow upward");
+        check(!PortalBucketTask.safeCastingStand(at, scoop, p -> false, null), "bucket candidate rejects the refill hole");
+        check(PortalBucketTask.safeCastingStand(at, bank, p -> false, null), "raised dry bank is still usable");
+        check(!PortalBucketTask.safeCastingStand(at, bank, p -> false, bank.east()), "pending pour is previewed before taking a stance");
+        cells.put(scoop.east(), air);
+        check(!PortalBucketTask.safeCastingStand(at, scoop, scoop::equals, null), "known scooped pool cells remain reserved when the flow is temporarily gone");
+        cells.put(scoop.east(), lava);
+        cells.put(scoop, rock);
+        check(!LavaNavigationGuard.reaches(at, scoop) && LavaNavigationGuard.opensLava(at, scoop), "solid wall blocks flow until mined");
+        cells.put(scoop, water);
+        check(!LavaNavigationGuard.reaches(at, scoop), "existing water is not marked as lava");
+        var corridor = new HashMap<BlockPos, BlockState>();
+        BlockPos start = new BlockPos(0, 20, 0);
+        for (int x = 0; x <= 4; x++) {
+            corridor.put(start.east(x).below(), rock);
+            corridor.put(start.east(x), air);
+            corridor.put(start.east(x).above(), air);
+        }
+        corridor.put(start.east(3), water);
+        corridor.put(start.below(), rock);
+        var known = (java.util.function.Function<BlockPos, BlockState>) corridor::get;
+        var route = LavaEscapeRoute.find(known, start, false);
+        check(route != null && route.water() && route.next().equals(start.east()), "burning on shore prefers connected water without breaking rock below");
+        corridor.put(start.east(), rock);
+        check(LavaEscapeRoute.find(known, start, false) == null, "visible but walled water does not cause a dig");
+        corridor.put(start.east(), lava);
+        check(LavaEscapeRoute.find(known, start, false) == null, "burning on dry land does not walk back through lava");
+        corridor.put(start, lava);
+        corridor.put(start.east(), water);
+        route = LavaEscapeRoute.find(known, start, true);
+        check(route != null && route.water() && route.next().equals(start.east()), "inside lava takes the existing adjacent water exit");
+    }
+
+    private static void undergroundSurvey() throws Exception {
+        Grid world = (Grid) unsafe.allocateInstance(Grid.class);
+        world.blocks = new HashMap<>();
+        BlockPos surface = new BlockPos(-2, 72, -1);
+        PortalCastPlan sample = new PortalCastPlan(new BlockPos(-4, -48, -1), Direction.SOUTH, true);
+        List<BlockPos> pool = new ArrayList<>();
+        for (int x = -7; x <= 7; x++) for (int z = -8; z <= 9; z++) {
+            world.raw(sample.at(x, -2, z), Blocks.DEEPSLATE.defaultBlockState());
+            world.raw(sample.at(x, -1, z), Blocks.DEEPSLATE.defaultBlockState());
+            if (z >= 0 && z <= 3 && x >= -2 && x <= 3) {
+                BlockPos source = sample.at(x, 0, z);
+                world.raw(source, Blocks.LAVA.defaultBlockState());
+                pool.add(source);
+            } else {
+                world.raw(sample.at(x, 0, z), Blocks.DEEPSLATE.defaultBlockState());
+            }
+        }
+
+        // The source lies near negative coordinates across a chunk boundary. Populate only loaded chunks.
+        Map<net.minecraft.world.level.ChunkPos, SurveyChunk> loaded = new HashMap<>();
+        for (BlockPos source : pool) {
+            var chunkPos = new net.minecraft.world.level.ChunkPos(source.getX() >> 4, source.getZ() >> 4);
+            var chunk = loaded.get(chunkPos);
+            if (chunk == null) {
+                chunk = (SurveyChunk) unsafe.allocateInstance(SurveyChunk.class);
+                chunk.sections = new net.minecraft.world.level.chunk.LevelChunkSection[24];
+                // Non-lava sections must be skipped without reading their individual cells.
+                var air = (SurveySection) unsafe.allocateInstance(SurveySection.class);
+                air.cells = Map.of();
+                chunk.sections[7] = air;
+                loaded.put(chunkPos, chunk);
+            }
+            int index = (source.getY() >> 4) + 4;
+            var section = (SurveySection) chunk.sections[index];
+            if (section == null) {
+                section = (SurveySection) unsafe.allocateInstance(SurveySection.class);
+                section.cells = new HashMap<>();
+                chunk.sections[index] = section;
+            }
+            section.cells.put(new BlockPos(source.getX() & 15, source.getY() & 15, source.getZ() & 15),
+                    Blocks.LAVA.defaultBlockState());
+        }
+        java.util.function.BiFunction<Integer, Integer, net.minecraft.world.level.chunk.LevelChunk> chunks =
+                (x, z) -> loaded.get(new net.minecraft.world.level.ChunkPos(x, z));
+        check(PortalLavaSurvey.scan(surface, 32, 48, 96, chunks, world::getBlockState).isEmpty(),
+                "old surface-height window misses deep lava");
+        var sources = PortalLavaSurvey.scan(surface, 32, -64, 96, chunks, world::getBlockState);
+        check(new HashSet<>(sources).equals(new HashSet<>(pool)), "loaded sections find every source at y=-48");
+        check(loaded.get(new net.minecraft.world.level.ChunkPos(pool.getFirst().getX() >> 4, pool.getFirst().getZ() >> 4)).sections[7]
+                instanceof SurveySection section && section.reads == 0, "non-lava palettes are skipped");
+        check(PortalLavaSurvey.scan(surface, 32, -64, 96, (x,z) -> null, world::getBlockState).isEmpty(),
+                "scanner never treats unloaded chunks as observations");
+        var site = PortalLavaSurvey.select(surface, sources, world::getBlockState, p -> false);
+        check(site != null && site.plan().poolEdge, "prefer a ready underground shore over excavation");
+        check(site.stand().getY() == -47 && !pool.contains(site.stand().below())
+                && PortalLavaSurvey.dryStand(world::getBlockState, site.stand()), "target is exact dry footing, not the pool or surface");
+        var alternate = PortalLavaSurvey.select(surface, sources, world::getBlockState, site.stand()::equals);
+        check(alternate != null && !alternate.stand().equals(site.stand()), "failed approach selects another stand");
+        check(PortalLavaSurvey.select(surface, sources.subList(0, 2), world::getBlockState, p -> false) == null,
+                "a couple of source cells are not enough to cast a portal");
+        check(PortalLavaSurvey.avoidMining(world::getBlockState, pool.getFirst().below())
+                && PortalLavaSurvey.avoidMining(world::getBlockState, pool.getFirst().above()),
+                "do not breach above or below lava");
+        BlockPos blocked = sample.at(6, 5, -7);
+        world.raw(blocked, Blocks.DEEPSLATE.defaultBlockState());
+        check(!PortalLavaSurvey.avoidMining(world::getBlockState, blocked), "unconnected dry rock can be tunnelled");
+        check(PortalLavaSurvey.avoidMining(p -> p.equals(blocked.north()) ? null : world.getBlockState(p), blocked),
+                "unknown chunk boundary is not mined through");
+        world.raw(blocked.above(), Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 3));
+        check(PortalLavaSurvey.avoidMining(world::getBlockState, blocked), "flowing lava is also hazardous");
+
+        for (int x = -8; x <= 8; x++) for (int z = -8; z <= 9; z++) {
+            world.raw(sample.at(x, 3, z), Blocks.DEEPSLATE.defaultBlockState());
+            world.raw(sample.at(x, 4, z), Blocks.DEEPSLATE.defaultBlockState());
+        }
+        var cramped = PortalLavaSurvey.select(surface, sources, world::getBlockState, p -> false);
+        check(cramped != null && !cramped.plan().poolEdge && !cramped.clearance().isEmpty(),
+                "low cave ceiling can use an explicitly planned flat dry chamber");
+        BlockPos plannedCut = cramped.clearance().getFirst();
+        world.raw(plannedCut.above(), Blocks.WATER.defaultBlockState());
+        check(!PortalLavaSurvey.safeClearance(world::getBlockState, plannedCut),
+                "changed chamber is rechecked; do not open a new water or lava pocket");
+        check(!PortalLavaSurvey.dryStand(p -> p.equals(cramped.stand().below()) ? null : world.getBlockState(p),
+                cramped.stand()), "unloaded footing is not assumed to be solid");
+    }
+
+    private static final class SurveyChunk extends net.minecraft.world.level.chunk.LevelChunk {
+        net.minecraft.world.level.chunk.LevelChunkSection[] sections;
+        private SurveyChunk() { super((Level) null, null); }
+        @Override public net.minecraft.world.level.chunk.LevelChunkSection[] getSections() { return sections; }
+        @Override public int getSectionYFromSectionIndex(int i) { return i - 4; }
+    }
+
+    private static final class SurveySection extends net.minecraft.world.level.chunk.LevelChunkSection {
+        Map<BlockPos, BlockState> cells;
+        int reads;
+        private SurveySection() { super((net.minecraft.world.level.chunk.PalettedContainerFactory) null); }
+        @Override public boolean maybeHas(java.util.function.Predicate<BlockState> condition) {
+            return cells.values().stream().anyMatch(condition);
+        }
+        @Override public BlockState getBlockState(int x, int y, int z) {
+            reads++;
+            return cells.getOrDefault(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
+        }
     }
 
     private static void miningThroughWater() throws Exception {
@@ -173,10 +333,13 @@ public final class PortalCastingRegression {
                 world.settle();
             }
             check(PortalCastPlan.fullBlock(world.getBlockState(placement.support())), "casting face exists");
-            check(reachable(world, placement.support(), placement.face(), false), "dry standing position can reach casting face");
+            check(PortalCastPlan.facesFor(placement, world::getBlockState).stream()
+                    .anyMatch(p -> reachable(world, p.support(), p.face(), false)),
+                    "dry standing position can reach casting face " + face + " depth=" + depth + " target=" + pos);
             check(wet(world, pos), "target has adjacent water " + pos + " local face=" + face);
             BlockPos take = reserve.stream().filter(p -> PortalCastPlan.lavaSource(world.getBlockState(p))
-                    && world.getBlockState(p.above()).isAir()).findFirst().orElseThrow();
+                    && world.getBlockState(p.above()).isAir() && reachable(world, p, null, true))
+                    .findFirst().orElseThrow(() -> new AssertionError("no lava reachable from dry bank at " + pos));
             world.setBlockAndUpdate(take, Blocks.AIR.defaultBlockState());
             reserve.remove(take);
             world.setBlockAndUpdate(pos, Blocks.LAVA.defaultBlockState());
@@ -192,6 +355,34 @@ public final class PortalCastingRegression {
         world.settle();
         for (BlockPos p : plan.interior()) check(world.getBlockState(p).isAir(), "portal interior drains completely");
         for (var p : plan.frame()) check(world.getBlockState(p.target()).is(Blocks.OBSIDIAN), "ten final frame blocks");
+        var finish = PortalFinishPlan.entrance(plan, world::getBlockState, plan.mold()::contains, plan.at(0, 1, -4));
+        check(finish != null && finish.inside().equals(plan.at(0, 0, 0)), "choose less obstructed lane");
+        check(new HashSet<>(finish.clear()).equals(Set.of(plan.at(0, 1, -2), plan.at(0, 2, -2))),
+                "remove only two blocks of doorway headroom, not the mold");
+        check(PortalFinishPlan.entrance(plan, world::getBlockState, p -> false, plan.at(0, 1, -4)) == null,
+                "never choose a natural wall as a mold obstruction");
+        for (BlockPos p : finish.clear()) world.setBlockAndUpdate(p, Blocks.AIR.defaultBlockState());
+        check(PortalFinishPlan.entrance(plan, world::getBlockState, plan.mold()::contains, plan.at(0, 1, -4))
+                .clear().isEmpty(), "no additional work when doorway is open");
+        for (BlockPos p : plan.mold()) {
+            if (!finish.clear().contains(p)) check(PortalCastPlan.fullBlock(world.getBlockState(p)), "keep nonblocking mold");
+        }
+        BlockPos ignition = finish.inside();
+        Vec3 eye = Vec3.atBottomCenterOf(ignition).add(0, 1.62, 0);
+        var down = world.clip(new ClipContext(eye, eye.add(0, -4.5, 0), ClipContext.Block.OUTLINE,
+                ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+        check(down.getBlockPos().equals(ignition.below()) && down.getDirection() == Direction.UP,
+                "look straight down from inside and hit the top of the obsidian");
+        check(PortalFinishPlan.dryInside(world::getBlockState, ignition), "inside footing accepted before ignition");
+        world.raw(ignition.above(), Blocks.WATER.defaultBlockState());
+        check(!PortalFinishPlan.dryInside(world::getBlockState, ignition), "wet head space blocks ignition");
+        world.raw(ignition.above(), Blocks.AIR.defaultBlockState());
+        var vanillaShape = net.minecraft.world.level.portal.PortalShape.findEmptyPortalShape(
+                world, ignition, plan.right.getAxis());
+        check(vanillaShape.isPresent(), "vanilla validates the portal with the remaining mold in place");
+        vanillaShape.orElseThrow().createPortalBlocks(world);
+        check(plan.interior().stream().allMatch(p -> world.getBlockState(p).is(Blocks.NETHER_PORTAL)),
+                "all six interior blocks become a portal with the mold still in place");
         // Reject unsupported banks and low ceilings, in every rotation.
         Grid emptySite = (Grid) unsafe.allocateInstance(Grid.class);
         emptySite.blocks = new HashMap<>();
@@ -209,8 +400,8 @@ public final class PortalCastingRegression {
         Vec3 point = Vec3.atCenterOf(click);
         if (side != null) point = point.add(Vec3.atLowerCornerOf(side.getUnitVec3i()).scale(.5));
         for (BlockPos p : BlockPos.betweenClosed(click.offset(-4,-3,-4), click.offset(4,2,4))) {
-            if (!world.getBlockState(p).isAir() || !world.getBlockState(p.above()).isAir()
-                    || !PortalCastPlan.fullBlock(world.getBlockState(p.below()))) continue;
+            if (!PortalBucketTask.safeCastingStand(world::getBlockState, p, q -> false,
+                    side == null ? null : click.relative(side))) continue;
             Vec3 eye = Vec3.atBottomCenterOf(p).add(0,1.62,0);
             Vec3 delta = point.subtract(eye);
             if (delta.length() > 4.35) continue;
@@ -237,6 +428,7 @@ public final class PortalCastingRegression {
         void raw(BlockPos p, BlockState state) { blocks.put(p.immutable(), state); }
         @Override public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
         @Override public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
+        @Override public int getMinY() { return -64; }
         @Override public GameRules getGameRules() { return rules; }
         @Override public RandomSource getRandom() { return randomSource; }
         @Override public boolean setBlock(BlockPos p, BlockState state, int flags, int recursion) {

@@ -1,7 +1,16 @@
 package adris.altoclef.tasks.construction;
 
 import adris.altoclef.AltoClef;
-import adris.altoclef.tasks.movement.GetToBlockTask;
+import adris.altoclef.tasks.movement.CustomBaritoneGoalTask;
+import adris.altoclef.util.helpers.LavaNavigationGuard;
+import baritone.api.pathing.goals.Goal;
+import baritone.api.pathing.goals.GoalBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.util.helpers.LookHelper;
 import adris.altoclef.util.time.TimerGame;
@@ -24,8 +33,16 @@ public final class PortalBucketTask extends Task {
     private final Direction face;
     private final TimerGame clickTimer = new TimerGame(0.4);
     private BlockPos stand;
+    private final Predicate<BlockPos> restricted;
+    private final Set<BlockPos> failed = new HashSet<>();
+    private final TimerGame standTimer = new TimerGame(8);
 
     public PortalBucketTask(Item item, BlockPos click, Direction face) {
+        this(item, click, face, p -> false);
+    }
+
+    public PortalBucketTask(Item item, BlockPos click, Direction face, Predicate<BlockPos> restricted) {
+        this.restricted = restricted;
         this.item = item;
         this.click = click;
         this.face = face;
@@ -43,16 +60,23 @@ public final class PortalBucketTask extends Task {
     protected Task onTick(AltoClef mod) {
         if (!hasItem(mod, item)) return null;
         if (item == Items.BUCKET && !mod.level().getFluidState(click).isSource()) return null;
-        var reach = LookHelper.getReach(click, face);
+        var player = mod.getPlayer();
+        var reach = player.onGround() && canStand(mod, player.blockPosition())
+                ? LookHelper.getReach(click, face) : java.util.Optional.<baritone.api.utils.Rotation>empty();
         if (reach.isEmpty()) {
-            if (stand == null || !canStand(mod, stand) || stand.equals(mod.getPlayer().blockPosition())) {
+            if (stand != null && (standTimer.elapsed() || stand.equals(player.blockPosition()) && player.onGround())) {
+                failed.add(stand);
+                stand = null;
+            }
+            if (stand == null || !canStand(mod, stand)) {
                 stand = findStand(mod);
+                standTimer.reset();
             }
             if (stand == null) {
                 setDebugState("No safe position with a clear view of the bucket target");
                 return null;
             }
-            return new GetToBlockTask(stand, false);
+            return new BankApproach(stand);
         }
         // Stop the movement child before using its view/input for an interaction.
         if (thisOrChildSatisfies(t -> t != this && t.isActive() && !t.stopped())) return null;
@@ -71,6 +95,13 @@ public final class PortalBucketTask extends Task {
         return null;
     }
 
+    public boolean hasSafeReach(AltoClef mod) { return findStand(mod) != null; }
+
+    public boolean canContinue(AltoClef mod) {
+        return face != null && mod.level().getBlockState(click).isSolidRender()
+                && (stand == null ? failed.isEmpty() || hasSafeReach(mod) : canStand(mod, stand));
+    }
+
     private BlockPos findStand(AltoClef mod) {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
@@ -78,7 +109,7 @@ public final class PortalBucketTask extends Task {
         if (face != null) point = point.add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(0.5));
         double range = mod.getClientBaritone().getPlayerContext().playerController().getBlockReachDistance();
         for (BlockPos p : BlockPos.betweenClosed(click.offset(-4, -3, -4), click.offset(4, 2, 4))) {
-            if (!canStand(mod, p)) continue;
+            if (failed.contains(p) || !canStand(mod, p)) continue;
             Vec3 eye = Vec3.atBottomCenterOf(p).add(0, 1.62, 0);
             Vec3 ray = point.subtract(eye);
             if (ray.length() > range - 0.15 || !hits(mod, eye, point.add(ray.normalize().scale(0.02)))) continue;
@@ -89,12 +120,34 @@ public final class PortalBucketTask extends Task {
     }
 
     private boolean canStand(AltoClef mod, BlockPos p) {
-        if (!mod.level().hasChunkAt(p) || !mod.level().getBlockState(p).isAir()
-                || !mod.level().getBlockState(p.above()).isAir()) return false;
-        var floor = mod.level().getBlockState(p.below());
-        if (!floor.isSolidRender() || !floor.getFluidState().isEmpty()) return false;
-        // Do not stand in the cell into which the held lava will be poured.
-        return face == null || item != Items.LAVA_BUCKET || !p.equals(click.relative(face));
+        var level = mod.level();
+        Function<BlockPos, BlockState> world = q -> level.isOutsideBuildHeight(q) || !level.hasChunkAt(q)
+                ? null : level.getBlockState(q);
+        BlockPos pendingLava = item == Items.LAVA_BUCKET && face != null ? click.relative(face) : null;
+        return safeCastingStand(world, p, restricted, pendingLava);
+    }
+
+    public static boolean safeCastingStand(Function<BlockPos, BlockState> world, BlockPos p,
+                                           Predicate<BlockPos> restricted, BlockPos pendingLava) {
+        var feet = world.apply(p);
+        var head = world.apply(p.above());
+        var floor = world.apply(p.below());
+        if (feet == null || !feet.isAir() || head == null || !head.isAir()
+                || floor == null || !floor.isSolidRender() || !floor.getFluidState().isEmpty()
+                || restricted.test(p) || restricted.test(p.above())) return false;
+        Function<BlockPos, BlockState> forecast = pendingLava == null ? world
+                : q -> pendingLava.equals(q) ? Blocks.LAVA.defaultBlockState() : world.apply(q);
+        return !LavaNavigationGuard.reaches(forecast, p) && !LavaNavigationGuard.reaches(forecast, p.above());
+    }
+
+    private static final class BankApproach extends CustomBaritoneGoalTask {
+        private final BlockPos stand;
+        BankApproach(BlockPos stand) { super(false); this.stand = stand; }
+        @Override protected Goal newGoal(AltoClef mod) { return new GoalBlock(stand); }
+        @Override protected boolean isEqual(Task other) {
+            return other instanceof BankApproach move && stand.equals(move.stand);
+        }
+        @Override protected String toDebugString() { return "Move along dry bank to " + stand.toShortString(); }
     }
 
     private boolean hits(AltoClef mod, Vec3 eye, Vec3 end) {

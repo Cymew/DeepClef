@@ -44,7 +44,7 @@ public final class MemoryRegression {
         check(book.search("你好", "", "").isEmpty() && !book.lookup("missing.id").contains("适用情境："), "unrelated or absent card");
         Path temp=Files.createTempDirectory("deepclef-memory-regression-");
         adris.altoclef.ui.ArchiveReaderRegression.run(temp);
-        try {run(temp);turnLessons(temp);} finally {
+        try {run(temp);turnLessons(temp);gameplayMemory(temp);reviewProvenance(temp);} finally {
             try(var paths=Files.walk(temp)) {
                 for(Path p:paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(p);
             }
@@ -78,6 +78,99 @@ public final class MemoryRegression {
         try(var other=new MemoryStore(MemoryScope.resolve(root,Files.createDirectory(root.resolve("turns2")),null,profile))){
             String ctx=other.context("高炉");
             check(ctx.contains("远行前回收高炉") && !ctx.contains("高炉在门外"),"world isolation with shared experience");
+        }
+    }
+    static void gameplayMemory(Path root) throws Exception {
+        var actor=UUID.randomUUID();
+        var a=MemoryScope.resolve(root,Files.createDirectory(root.resolve("gameplay-a")),null,actor);
+        var b=MemoryScope.resolve(root,Files.createDirectory(root.resolve("gameplay-b")),null,actor);
+        var workbench=fact("confirmed","工作台","做出工作台",Signal.NONE);
+        var wood=fact("confirmed","木镐","做出木镐",Signal.NONE);
+        var furnace=fact("confirmed","熔炉燃料","煤不足，木炭替代后成功熔出铁锭",Signal.NONE);
+        var cancelled=fact("unfinished","未知操作","未经验证",Signal.NONE);
+        try(var db=new MemoryStore(a)){
+            db.recordGameplay(workbench,-1,63,-17,true,"木工","做出工作台",false);
+            db.recordGameplay(workbench,-1,63,-17,true,"木工","做出工作台",false);
+            db.recordGameplay(wood,-2,63,-18,true,"木工","做出木镐",true);
+            var ordinary=db.turnBatch();
+            check(ordinary.size()==1 && db.publishTurns(ordinary,List.of(),0,0)==0,
+                    "routine success may skip distillation without losing offline world evidence");
+            check(db.world("",10).size()==2 && has(db.world("工作台",3),"做出工作台"),"offline facts are durable, indexed and idempotent");
+            check(db.recallAll("",5).isEmpty(),"routine facts stay out of global memory");
+            db.recordGameplay(furnace,8471,63,-387,true,"行动：改用木炭\n结果：成功熔出铁锭","成功熔出铁锭",true);
+            db.recordGameplay(cancelled,8471,63,-387,false,"猜测\n结果：未经验证","未经验证",true);
+            var batch=db.turnBatch();
+            var ids=new ArrayList<>(batch.keySet());
+            var json="""
+                    {"notes":[
+                      {"turn":%d,"quote":"成功熔出铁锭","scope":"global","title":"熔炉燃料替代","body":"煤不足时用木炭替代，确认炼出铁锭。","links":[]},
+                      {"turn":%d,"quote":"未经验证","scope":"global","title":"危险推测","body":"错误泛化","links":[]}
+                    ]}
+                    """.formatted(ids.get(0),ids.get(1));
+            var notes=TurnReview.parse(json,batch,List.of());
+            check(db.publishTurns(batch,notes,50,30)==1,"only checked gameplay can teach a global skill");
+            check(db.turnBatch().isEmpty(),"processed outcomes acknowledged atomically");
+
+            db.recordGameplay(fact("confirmed","另一次熔炼","熔炼完成",Signal.NONE),0,64,0,true,
+                    "行动：点火\n结果：熔炼完成","熔炼完成",true);
+            batch=db.turnBatch();
+            var id=batch.keySet().iterator().next();
+            String leaking="""
+                    {"notes":[{"turn":%d,"quote":"熔炼完成","scope":"global","title":"不应跨档的位置","body":"前往 8471, 63, -387","links":[]}]}
+                    """.formatted(id);
+            check(db.publishTurns(batch,TurnReview.parse(leaking,batch,List.of()),0,0)==0,"coordinate-bearing memory never promoted");
+            check(!TurnReview.withoutLocations(furnace.position()).contains("8471"),"positions excluded from review text");
+        }
+        try(var db=new MemoryStore(a);
+            var raw=new org.sqlite.JDBC().connect("jdbc:sqlite:"+a.world().resolve("world_context.sqlite"),new Properties());
+            var query=raw.createStatement();
+            var data=query.executeQuery("SELECT count(*) FROM lesson_link WHERE b='play/minecraft:overworld/-16/48/-32'")){
+            check(data.next() && data.getInt(1)==2,"two events in the same negative region share stored edges after reopen");
+            check(db.context("上次进展").contains("木镐") || has(db.world("木镐",3),"做出木镐"),"old facts remain searchable");
+        }
+        try(var db=new MemoryStore(b)){
+            check(db.context("熔炉").contains("煤不足时用木炭替代"),"another save recalls the taught skill");
+            check(db.world("",8).isEmpty() && !db.context("熔炉").contains("8471")
+                    && !db.context("熔炉具体坐标").contains("煤不足") ,"another save cannot retrieve A's position or unrelated skills for location questions");
+        }
+    }
+
+    static void reviewProvenance(Path root) throws Exception {
+        var actor=UUID.randomUUID();
+        var a=MemoryScope.resolve(root,Files.createDirectory(root.resolve("wreck-provenance-a")),null,actor);
+        var b=MemoryScope.resolve(root,Files.createDirectory(root.resolve("wreck-provenance-b")),null,actor);
+        check(TurnReview.isReply("玩家回复") && TurnReview.isReply("助手答复"),"both model reply sources are recognized");
+        check(TurnReview.userAgreement("之前潜水怎么换气？")==null
+                && TurnReview.userAgreement("以后每次潜水先观察撤退路线")!=null,"recall question is not a durable user agreement");
+        try(var db=new MemoryStore(a)){
+            db.record(fact("confirmed","沉船战利品","开箱获得3个铁锭",Signal.NONE));
+            db.enqueueTurn("实际换气已核实");
+            var batch=db.turnBatch();
+            int turn=batch.keySet().iterator().next();
+            check(db.publishTurns(batch,List.of(new TurnReview.Note(true,"沉船换气技巧",
+                    "只在门边确实出现空气、氧气回升时使用；若氧气没恢复就上浮。",List.of(),turn,"换气已核实")),1,1)==1,
+                    "a conditional technique can be promoted without carrying loot");
+            db.enqueueTurn("开箱获得3个铁锭");
+            batch=db.turnBatch(); turn=batch.keySet().iterator().next();
+            check(db.publishTurns(batch,List.of(new TurnReview.Note(true,"沉船战利品","开箱获得3个铁锭",
+                    List.of(),turn,"开箱获得3个铁锭")),1,1)==0,"literal loot is confined to the save");
+            check(db.context("沉船战利品是什么").contains("3个铁锭"),"local loot is still available in its own save");
+            check(TurnReview.containsWorldDetail("沉船位于 x=-25 y=62 z=110"),"labelled coordinates are local");
+        }
+        try(var db=new MemoryStore(b)){
+            String ctx=db.context("沉船");
+            check(ctx.contains("同一个角色") && ctx.contains("全局习得技巧") && ctx.contains("氧气回升"),
+                    "same character can use general skill learned across saves");
+            check(!ctx.contains("3个铁锭") && !ctx.contains("8471"),"cross-save context never imports wreck location or loot");
+            check(!db.context("沉船战利品是什么").contains("氧气回升"),"location or loot query does not fall back to global technique");
+            db.enqueueTurn("对话：之前潜水做过什么？\n行动：玩家回复\n结果：本档中我曾上浮换气");
+            var batch=db.turnBatch();
+            int turn=batch.keySet().iterator().next();
+            check(db.publishTurns(batch,List.of(new TurnReview.Note(false,"误认来源","本档中我曾上浮换气",
+                    List.of(),turn,"本档中我曾上浮换气")),1,1)==0,"even an old queued model reply cannot create local evidence");
+            db.enqueueTurn("migration fixture");
+            db.publishTurns(db.turnBatch(),List.of(new TurnReview.Note(false,"过去的误记","沉船，本档中我曾上浮换气",List.of())),0,0);
+            check(!db.context("沉船").contains("本档中我曾"),"unsupported historic local recaps are not fed back to the model");
         }
     }
     static void run(Path root) throws Exception {
@@ -167,6 +260,8 @@ public final class MemoryRegression {
             check(!db.context("本档沉船在哪").contains("角色"),"location question isolated");
             var memory=db.context("以前探索过沉船吗");
             check(memory.contains("WRECK_STORY") && !memory.contains("8471") && !memory.contains("iron_ingot"),"generalized memory across worlds");
+             check(db.context("以前探索过的沉船").contains("角色在其他存档的经历；非本档事件"),
+                     "first-person episode remains the same actor's history but is marked as from another save");
             check(db.reserveRequest(300)==0 && db.reserveRequest(3601000)>0,"role budget persists across reconnect");
         }
         try(var db=new MemoryStore(other)) {check(db.world("",10).isEmpty() && db.recall("",10).isEmpty(),"second account empty");}

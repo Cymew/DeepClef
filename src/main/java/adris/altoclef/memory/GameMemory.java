@@ -129,12 +129,36 @@ public final class GameMemory {
     public void turn(String dialogue,String action,String result){
         var s=session;
         if(s==null || !mod.getModSettings().memoryReviewEnabled() || !mod.getModSettings().hasDeepSeekApiKey()) return;
-        String evidence="对话："+excerpt(dialogue)+"\n行动："+excerpt(action)+"\n结果："+excerpt(result);
+        // A remembered event can be used to answer, but that answer is not another observation.
+        // Keep explicitly requested durable user agreements without the assistant's paraphrase.
+        String evidence=TurnReview.isReply(action)?TurnReview.userAgreement(excerpt(dialogue)):
+                "对话："+excerpt(dialogue)+"\n行动："+excerpt(action)+"\n结果："+excerpt(result);
+        if(evidence==null) return;
         io.execute(()->{
             try{if(s.store!=null) s.store.enqueueTurn(evidence);}
             catch(Exception e){warn(s,"暂存回合",e);}
         });
     }
+    /** Client-thread snapshot: the asynchronous writer never reads the live game world. */
+    public void gameplay(String context,String task,String result,boolean verified) {
+        var s=session;
+        var player=mod.getPlayer();
+        if(s==null || player==null || mod.level()==null || result==null || result.isBlank()) return;
+        var p=player.blockPosition();
+        var fact=new MemoryStore.Fact(UUID.randomUUID(),verified?"confirmed":"unfinished",
+                excerpt(task),dim(),p.toShortString(),excerpt(result),Signal.NONE);
+        boolean review=mod.getModSettings().memoryReviewEnabled() && mod.getModSettings().hasDeepSeekApiKey();
+        String proof=TurnReview.withoutLocations(excerpt(result));
+        String evidence="玩家模式回执：" + (verified?"已核验动作结束":"中断或未核验（仅本档）")
+                + "\n对话："+TurnReview.withoutLocations(excerpt(context))
+                + "\n行动："+TurnReview.withoutLocations(excerpt(task))+"\n结果："+proof;
+        io.execute(()->{
+            try{
+                if(s.store!=null) s.store.recordGameplay(fact,p.getX(),p.getY(),p.getZ(),verified,evidence,proof,review);
+            } catch(Exception e){warn(s,"写入游玩回执",e);}
+        });
+    }
+
     private static String excerpt(String text){
         if(text==null) return "";
         if(text.length()<=1600) return text;
@@ -168,7 +192,9 @@ public final class GameMemory {
                                     throw new java.io.IOException("调用未完成，保留待整理回合");
                                 var notes=TurnReview.parse(reply.answer(),batch,known);
                                 if(s.turnGeneration!=generation) return;
-                                s.store.publishTurns(batch,notes,reply.promptTokens(),reply.completionTokens());
+                                int written=s.store.publishTurns(batch,notes,reply.promptTokens(),reply.completionTokens());
+                                Debug.logInternal("记忆提炼：处理 "+batch.size()+" 个回合；模型提案 "+notes.size()
+                                        +" 条，写入 "+written+" 条，未写入 "+(batch.size()-written)+" 个回合。");
                                 client.execute(()->{if(s.turnGeneration!=generation) return;s.reviewingTurns=false;s.nextTurnCheck=1;s.turnRequest=null;});
                             }catch(Exception e){turnFailure(s,generation,e);}
                         }));

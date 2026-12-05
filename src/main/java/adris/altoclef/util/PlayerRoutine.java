@@ -254,7 +254,7 @@ public final class PlayerRoutine {
         var player = mod.getPlayer();
         var mail = decisions.first();
         mod.memory().foregroundStarting();
-        mod.memory().context("上次进展 探索 环境 " + (mail == null ? "" : mail), memories -> {
+        mod.memory().context("上次进展 探索 环境 " + receipt + " " + goal + " " + (mail == null ? "" : mail), memories -> {
             if (!decisions.owns(ticket)) return;
             if (mod.level() != world || mod.getPlayer() != player || !available(mod)) { interrupt(); return; }
             var surfaces = SceneObservation.surroundings(mod);
@@ -760,7 +760,7 @@ public final class PlayerRoutine {
                     }
                 } else if (search.retryLater()) retryAfter.put(search.label(), now() + 90_000);
             } else if (owned instanceof SurvivalAction action && action.retryLater()) retryAfter.put(action.label(), now() + 30_000);
-            mod.memory().turn(dialogue,actionGoal,receipt);
+            mod.memory().gameplay(dialogue,actionGoal,receipt,owned.isFinished(mod));
             ownedTask = null;
             mod.log(receipt);
         });

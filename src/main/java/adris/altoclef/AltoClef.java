@@ -67,6 +67,10 @@ public class AltoClef implements ModInitializer {
     private TaskRunner _taskRunner;
     private TrackerManager _trackerManager;
     private BotBehaviour _botBehaviour;
+    private final adris.altoclef.util.helpers.LavaNavigationGuard lavaNavigation =
+            new adris.altoclef.util.helpers.LavaNavigationGuard();
+
+    public adris.altoclef.util.helpers.LavaNavigationGuard lavaNavigation() { return lavaNavigation; }
     private PlayerExtraController _extraController;
     // Task chains
     private UserTaskChain _userTaskChain;
@@ -159,6 +163,8 @@ public class AltoClef implements ModInitializer {
         _taskRunner = new TaskRunner(this);
         _trackerManager = new TrackerManager(this);
         _botBehaviour = new BotBehaviour(this);
+        _botBehaviour.avoidWalkingThrough(lavaNavigation::hazardous);
+        _botBehaviour.avoidBlockBreaking(lavaNavigation::opensLava);
         _extraController = new PlayerExtraController(this);
 
         // Task chains
@@ -249,6 +255,7 @@ public class AltoClef implements ModInitializer {
         checkWorldSwitch();
         _trackerManager.tick();
         updateModeBinding();
+        lavaNavigation.observe(this);
         if (!hasWorldMode()) return;
 
         _inputControls.onTickPre();
@@ -286,6 +293,7 @@ public class AltoClef implements ModInitializer {
             _playerRoutine.tick(this);
         }
         _taskRunner.tick();
+        lavaNavigation.recheckPath(this);
         _blockTracker.postTickTask();
         MountedNavigation.endTick(this);
         BoatNavigation.endTick(this);

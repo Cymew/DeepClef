@@ -99,7 +99,6 @@ public class WorldSurvivalChain extends SingleTaskChain {
                         }
                     }
                 }
-                if (mod.playerRoutine().ownsActivity()) return Float.NEGATIVE_INFINITY;
                 _plan = Plan.FIND_WATER;
                 return 90;
             }
@@ -128,7 +127,7 @@ public class WorldSurvivalChain extends SingleTaskChain {
         Task task = switch (_plan) {
             case LAVA -> new EscapeFromLavaTask();
             case FIRE -> new DoToClosestBlockTask(PutOutFireTask::new, Blocks.FIRE, Blocks.SOUL_FIRE);
-            case FIND_WATER -> new DoToClosestBlockTask(GetToBlockTask::new, Blocks.WATER);
+            case FIND_WATER -> new EscapeFromLavaTask();
             case COLLECT_WATER -> new InteractWithBlockTask(new ItemTarget(Items.BUCKET, 1), Direction.UP,
                     _plannedWaterPosition.below(), true);
             case PORTAL_ESCAPE -> new SafeRandomShimmyTask();

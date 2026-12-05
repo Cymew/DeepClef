@@ -64,6 +64,18 @@ public final class PortalCastPlan {
 
     public List<BlockPos> mold() { return mold; }
     public List<Placement> frame() { return frame; }
+
+    /** The mold's preferred face first; alternate solid faces avoid reaching from the pool side. */
+    public static List<Placement> facesFor(Placement preferred, Function<BlockPos, BlockState> world) {
+        List<Placement> faces = new ArrayList<>();
+        if (fullBlock(world.apply(preferred.support()))) faces.add(preferred);
+        for (Direction face : Direction.values()) {
+            if (face == preferred.face()) continue;
+            BlockPos support = preferred.target().relative(face.getOpposite());
+            if (fullBlock(world.apply(support))) faces.add(new Placement(preferred.target(), support, face));
+        }
+        return faces;
+    }
     public List<BlockPos> interior() { return interior; }
     public boolean isBank(BlockPos pos) { return bankCells.contains(pos); }
     public Set<BlockPos> channels() {
@@ -168,9 +180,13 @@ public final class PortalCastPlan {
 
     public boolean hasEnoughLava(Collection<BlockPos> exposedSources, Function<BlockPos, BlockState> world) {
         List<BlockPos> consumed = poolEdge ? primedCells() : List.of();
-        long available = exposedSources.stream().distinct().filter(p -> p.distSqr(origin) <= 16 * 16)
-                .filter(p -> !consumed.contains(p) && lavaSource(world.apply(p))
-                        && world.apply(p.above()).isAir()).count();
-        return available >= poursNeededAfterPriming(world);
+        int required = poursNeededAfterPriming(world);
+        if (required <= 0) return true;
+        Set<BlockPos> counted = new HashSet<>();
+        for (BlockPos p : exposedSources) {
+            if (p.distSqr(origin) <= 16 * 16 && !consumed.contains(p) && lavaSource(world.apply(p))
+                    && world.apply(p.above()).isAir() && counted.add(p) && counted.size() >= required) return true;
+        }
+        return false;
     }
 }

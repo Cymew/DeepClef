@@ -186,6 +186,14 @@ public class BotBehaviour {
         current().applyState();
     }
 
+    /** Scoped to a task's behaviour snapshot: permit stair digging but never a drop shaft. */
+    public void requireSafeDigDescent() {
+        current().allowDownward = false;
+        current().allowWaterBucketFall = false;
+        current().maxFallHeightNoWater = Math.min(current().maxFallHeightNoWater, 1);
+        current().applyState();
+    }
+
     public void setAllowDiagonalAscend(boolean allow) {
         current().allowDiagonalAscend = allow;
         current().applyState();
@@ -264,7 +272,9 @@ public class BotBehaviour {
         public boolean mineScanDroppedItems;
         public boolean swimThroughLava;
         public boolean allowDiagonalAscend;
-        //public boolean preferredStairs;
+        public boolean allowDownward;
+        public boolean allowWaterBucketFall;
+        public int maxFallHeightNoWater;
         public double blockPlacePenalty;
         public double blockBreakAdditionalPenalty;
 
@@ -338,7 +348,9 @@ public class BotBehaviour {
             allowDiagonalAscend = s.allowDiagonalAscend.value;
             blockPlacePenalty = s.blockPlacementPenalty.value;
             blockBreakAdditionalPenalty = s.blockBreakAdditionalPenalty.value;
-            //preferredStairs = s.allowDownward.value;
+            allowDownward = s.allowDownward.value;
+            allowWaterBucketFall = s.allowWaterBucketFall.value;
+            maxFallHeightNoWater = s.maxFallHeightNoWater.value;
         }
 
         private void readExtraState(AltoClefSettings settings) {
@@ -377,8 +389,9 @@ public class BotBehaviour {
             s.blockPlacementPenalty.value = blockPlacePenalty;
             s.blockBreakAdditionalPenalty.value = blockBreakAdditionalPenalty;
 
-            // We need an alternrative method to handle this, this method makes navigation much less reliable.
-            //s.allowDownward.value = preferredStairs;
+            s.allowDownward.value = allowDownward;
+            s.allowWaterBucketFall.value = allowWaterBucketFall;
+            s.maxFallHeightNoWater.value = maxFallHeightNoWater;
 
             // Kinda jank but it works.
             synchronized (sa.getBreakMutex()) {

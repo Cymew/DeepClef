@@ -2,69 +2,77 @@ package adris.altoclef.tasks.movement;
 
 import adris.altoclef.AltoClef;
 import adris.altoclef.tasksystem.Task;
-import adris.altoclef.util.progresscheck.MovementProgressChecker;
-import baritone.api.pathing.goals.Goal;
+import adris.altoclef.util.helpers.LavaEscapeRoute;
+import adris.altoclef.util.helpers.LookHelper;
 import baritone.api.utils.input.Input;
-import baritone.pathing.movement.MovementHelper;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
-public class EscapeFromLavaTask extends CustomBaritoneGoalTask {
-
-    private final float _strength;
-
-    public EscapeFromLavaTask(float strength) {
-        _strength = strength;
-    }
-
-    public EscapeFromLavaTask() {
-        this(100);
-    }
+public final class EscapeFromLavaTask extends Task {
+    private BlockPos sampledAt;
+    private LavaEscapeRoute.Route route;
+    private int nextProbe;
 
     @Override
     protected void onStart(AltoClef mod) {
         mod.getFoodChain().shouldStop(true);
-        mod.getBehaviour().push();
         mod.getClientBaritone().getExploreProcess().onLostControl();
         mod.getClientBaritone().getCustomGoalProcess().onLostControl();
-        mod.getBehaviour().allowSwimThroughLava(true);
-        // Encourage placing of all blocks!
-        mod.getBehaviour().setBlockPlacePenalty(0);
-        mod.getBehaviour().setBlockBreakAdditionalPenalty(0); // Normally 2
-        // do NOT ever wander
-        _checker = new MovementProgressChecker((int) Float.POSITIVE_INFINITY);
+        mod.getClientBaritone().getPathingBehavior().forceCancel();
+        sampledAt = null;
     }
 
     @Override
     protected Task onTick(AltoClef mod) {
-        // Sprint through lava + jump, it's faster
-        if (mod.getPlayer().isInLava() || mod.level().getBlockState(mod.getPlayer().blockPosition().below()).getBlock() == Blocks.LAVA) {
-            mod.getInputControls().hold(Input.JUMP);
-            mod.getInputControls().hold(Input.SPRINT);
-            mod.getInputControls().hold(Input.MOVE_FORWARD);
+        var player = mod.getPlayer();
+        BlockPos feet = player.blockPosition();
+        if (player.isInWater() || isFinished(mod)) {
+            release(mod);
+            return null;
         }
-        return super.onTick(mod);
+        if (!feet.equals(sampledAt) || player.tickCount >= nextProbe) {
+            sampledAt = feet;
+            route = LavaEscapeRoute.find(p -> block(mod, p), feet, player.isInLava());
+            nextProbe = player.tickCount + 4;
+        }
+
+        if (route == null) {
+            mod.getInputControls().release(Input.MOVE_FORWARD);
+            // Rise toward the surface if submerged. Never start a speculative downward dig.
+            if (player.isInLava()) mod.getInputControls().hold(Input.JUMP);
+            else mod.getInputControls().release(Input.JUMP);
+            setDebugState("No verified escape step; not digging");
+            return null;
+        }
+
+        BlockPos next = route.next();
+        LookHelper.lookAt(mod, new Vec3(next.getX() + .5, player.getEyeY(), next.getZ() + .5));
+        mod.getInputControls().hold(Input.MOVE_FORWARD);
+        if (player.isInLava() || next.getY() > feet.getY()) mod.getInputControls().hold(Input.JUMP);
+        else mod.getInputControls().release(Input.JUMP);
+        setDebugState(route.water() ? "Using reachable water to extinguish fire" : "Escaping to a dry bank");
+        return null;
+    }
+
+    private static BlockState block(AltoClef mod, BlockPos p) {
+        var level = mod.level();
+        return level == null || level.isOutsideBuildHeight(p) || !level.hasChunkAt(p) ? null : level.getBlockState(p);
+    }
+
+    private static void release(AltoClef mod) {
+        mod.getInputControls().release(Input.JUMP);
+        mod.getInputControls().release(Input.MOVE_FORWARD);
     }
 
     @Override
     protected void onStop(AltoClef mod, Task interruptTask) {
         mod.getFoodChain().shouldStop(false);
-        mod.getBehaviour().pop();
-        mod.getInputControls().release(Input.JUMP);
-        mod.getInputControls().release(Input.SPRINT);
-        mod.getInputControls().release(Input.MOVE_FORWARD);
+        release(mod);
     }
 
     @Override
-    protected Goal newGoal(AltoClef mod) {
-        return new EscapeFromLavaGoal();
-    }
-
-    @Override
-    protected boolean isEqual(Task other) {
-        return other instanceof EscapeFromLavaTask;
-    }
+    protected boolean isEqual(Task other) { return other instanceof EscapeFromLavaTask; }
 
     @Override
     public boolean isFinished(AltoClef mod) {
@@ -72,44 +80,5 @@ public class EscapeFromLavaTask extends CustomBaritoneGoalTask {
     }
 
     @Override
-    protected String toDebugString() {
-        return "Escaping lava";
-    }
-
-    private class EscapeFromLavaGoal implements Goal {
-
-        private static boolean isLava(int x, int y, int z) {
-            if (Minecraft.getInstance().level == null) return false;
-            return MovementHelper.isLava(Minecraft.getInstance().level.getBlockState(new BlockPos(x, y, z)));
-        }
-
-        private static boolean isLavaAdjacent(int x, int y, int z) {
-            return isLava(x + 1, y, z) || isLava(x - 1, y, z) || isLava(x, y, z + 1) || isLava(x, y, z - 1)
-                    || isLava(x + 1, y, z - 1) || isLava(x + 1, y, z + 1) || isLava(x - 1, y, z - 1)
-                    || isLava(x - 1, y, z + 1);
-        }
-
-        private static boolean isWater(int x, int y, int z) {
-            if (Minecraft.getInstance().level == null) return false;
-            return MovementHelper.isWater(Minecraft.getInstance().level.getBlockState(new BlockPos(x, y, z)));
-        }
-
-        @Override
-        public boolean isInGoal(int x, int y, int z) {
-            return !isLava(x, y, z) && !isLavaAdjacent(x, y, z);
-        }
-
-        @Override
-        public double heuristic(int x, int y, int z) {
-            if (isLava(x, y, z)) {
-                return _strength;
-            } else if (isLavaAdjacent(x, y, z)) {
-                return _strength * 0.5f;
-            }
-            if (isWater(x, y, z)) {
-                return -100;
-            }
-            return 0;
-        }
-    }
+    protected String toDebugString() { return "Escaping lava without mining"; }
 }
