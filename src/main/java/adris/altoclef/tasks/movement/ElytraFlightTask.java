@@ -13,6 +13,8 @@ import net.minecraft.world.effect.MobEffects;
 
 /** A trip finishes only after observed native ground contact, never at an airborne XZ match. */
 public final class ElytraFlightTask extends Task {
+    private static final int[] TAKEOFF_OFFSETS = {0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180};
+    private float takeoffYaw = Float.NaN;
     private final int x, z;
     private final boolean landOnly;
     private LocalPlayer player;
@@ -88,12 +90,14 @@ public final class ElytraFlightTask extends Task {
                     float direction = landOnly ? player.getYRot()
                             : (float)Math.toDegrees(Math.atan2(-(x + .5 - player.getX()), z + .5 - player.getZ()));
                     if (launchTerrain == null) launchTerrain = new ElytraFlightTerrain(mod);
-                    if (!launchTerrain.clearTakeoff(player.position(), ElytraPhysics.look(direction, 0))) {
-                        if (++launchAttempts >= 20)
+                    float candidate = direction + TAKEOFF_OFFSETS[launchAttempts % TAKEOFF_OFFSETS.length];
+                    if (!launchTerrain.clearTakeoff(player.position(), ElytraPhysics.look(candidate, 0))) {
+                        if (++launchAttempts >= 2 * TAKEOFF_OFFSETS.length)
                             return finish(mod, false, "附近没有已加载且净空足够的起飞通道，请移动到开阔地面。");
                         setDebugState("Checking loaded takeoff clearance in bounded frames.");
                         return null;
                     }
+                    takeoffYaw = candidate;
                 }
             }
             mod.getClientBaritone().getCustomGoalProcess().onLostControl();
@@ -103,7 +107,7 @@ public final class ElytraFlightTask extends Task {
         }
         int targetX = landOnly ? player.blockPosition().getX() : x;
         int targetZ = landOnly ? player.blockPosition().getZ() : z;
-        var outcome = ElytraNavigation.tick(mod, this, targetX, targetZ, landOnly);
+        var outcome = ElytraNavigation.tick(mod, this, targetX, targetZ, landOnly, takeoffYaw);
         setDebugState(ElytraNavigation.status(mod));
         if (outcome != ElytraNavigation.Outcome.RUNNING) {
             boolean completed = outcome == ElytraNavigation.Outcome.LANDED && ElytraNavigation.succeeded(this);

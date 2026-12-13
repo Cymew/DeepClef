@@ -36,6 +36,9 @@ public final class PortalBucketTask extends Task {
     private final Predicate<BlockPos> restricted;
     private final Set<BlockPos> failed = new HashSet<>();
     private final TimerGame standTimer = new TimerGame(8);
+    private int attempts, retryAfter;
+    private BlockPos attemptFrom;
+    private boolean exhausted, centering;
 
     public PortalBucketTask(Item item, BlockPos click, Direction face) {
         this(item, click, face, p -> false);
@@ -58,13 +61,33 @@ public final class PortalBucketTask extends Task {
 
     @Override
     protected Task onTick(AltoClef mod) {
+        stopCentering(mod);
         if (!hasItem(mod, item)) return null;
         if (item == Items.BUCKET && !mod.level().getFluidState(click).isSource()) return null;
         var player = mod.getPlayer();
-        var reach = player.onGround() && canStand(mod, player.blockPosition())
+        BlockPos feet = player.blockPosition();
+        if (exhausted) {
+            if (player.tickCount < retryAfter) return null;
+            failed.clear();
+            exhausted = false;
+        }
+        if (!feet.equals(attemptFrom)) {
+            attemptFrom = feet;
+            attempts = 0;
+        }
+        if (attempts >= 3 && clickTimer.elapsed()) {
+            failed.add(feet);
+            attempts = 0;
+            stand = null;
+        }
+        boolean grounded = player.onGround() && !failed.contains(feet) && canStand(mod, feet);
+        Vec3 eye = player.getEyePosition(1.0F);
+        double range = mod.getClientBaritone().getPlayerContext().playerController().getBlockReachDistance();
+        Vec3 source = grounded && item == Items.BUCKET ? sourceAim(mod, eye, range) : null;
+        var reach = grounded && item != Items.BUCKET
                 ? LookHelper.getReach(click, face) : java.util.Optional.<baritone.api.utils.Rotation>empty();
-        if (reach.isEmpty()) {
-            if (stand != null && (standTimer.elapsed() || stand.equals(player.blockPosition()) && player.onGround())) {
+        if (source == null && reach.isEmpty()) {
+            if (stand != null && standTimer.elapsed()) {
                 failed.add(stand);
                 stand = null;
             }
@@ -73,27 +96,68 @@ public final class PortalBucketTask extends Task {
                 standTimer.reset();
             }
             if (stand == null) {
+                exhausted = true;
+                retryAfter = player.tickCount + 40;
                 setDebugState("No safe position with a clear view of the bucket target");
+                return null;
+            }
+            if (stand.equals(feet) && grounded) {
+                if (movingChild()) return null;
+                Vec3 center = Vec3.atBottomCenterOf(feet);
+                if (center.subtract(player.position()).horizontalDistance() < .08) {
+                    failed.add(feet);
+                    stand = null;
+                    return null;
+                }
+                // GoalBlock accepts the near edge of the cell. Finish the last fraction
+                // of the move on the previously checked dry block, away from the lip.
+                LookHelper.lookAt(mod, center.add(0, player.getEyeY() - player.getY(), 0));
+                mod.getInputControls().hold(Input.SNEAK);
+                mod.getInputControls().hold(Input.MOVE_FORWARD);
+                centering = true;
                 return null;
             }
             return new BankApproach(stand);
         }
         // Stop the movement child before using its view/input for an interaction.
-        if (thisOrChildSatisfies(t -> t != this && t.isActive() && !t.stopped())) return null;
+        if (movingChild()) return null;
         if (mod.getFoodChain().isTryingToEat() || mod.getPlayer().isBlocking()
                 || mod.getExtraBaritoneSettings().isInteractionPaused()) return null;
         mod.getClientBaritone().getCustomGoalProcess().onLostControl();
         if (!mod.getSlotHandler().forceEquipItem(item)) return null;
-        LookHelper.lookAt(mod, reach.get());
-        Vec3 eye = mod.getPlayer().getEyePosition(1.0F);
-        double range = mod.getClientBaritone().getPlayerContext().playerController().getBlockReachDistance();
+        if (source != null) LookHelper.lookAt(mod, source);
+        else LookHelper.lookAt(mod, reach.orElseThrow());
         // Check the actual view and face, not merely a reachable planned rotation.
-        if (clickTimer.elapsed() && hits(mod, eye, eye.add(mod.getPlayer().getViewVector(1.0F).scale(range)))) {
-            mod.getInputControls().tryPress(Input.CLICK_RIGHT);
+        if (clickTimer.elapsed()) {
+            if (hits(mod, eye, eye.add(player.getViewVector(1.0F).scale(range)))) {
+                mod.getInputControls().tryPress(Input.CLICK_RIGHT);
+            }
+            attempts++;
             clickTimer.reset();
         }
         return null;
     }
+
+    private boolean movingChild() {
+        return thisOrChildSatisfies(t -> t != this && t.isActive() && !t.stopped());
+    }
+
+    private void stopCentering(AltoClef mod) {
+        if (!centering) return;
+        mod.getInputControls().release(Input.MOVE_FORWARD);
+        mod.getInputControls().release(Input.SNEAK);
+        centering = false;
+    }
+
+    private Vec3 sourceAim(AltoClef mod, Vec3 eye, double range) {
+        // The bank can hide the centre of the source while its top remains visible.
+        Vec3 point = Vec3.atCenterOf(click).add(0, .32, 0);
+        if (point.distanceTo(eye) <= range - .1 && hits(mod, eye, point)) return point;
+        point = Vec3.atCenterOf(click);
+        return point.distanceTo(eye) <= range - .1 && hits(mod, eye, point) ? point : null;
+    }
+
+    public boolean exhausted() { return exhausted; }
 
     public boolean hasSafeReach(AltoClef mod) { return findStand(mod) != null; }
 
@@ -112,8 +176,11 @@ public final class PortalBucketTask extends Task {
             if (failed.contains(p) || !canStand(mod, p)) continue;
             Vec3 eye = Vec3.atBottomCenterOf(p).add(0, 1.62, 0);
             Vec3 ray = point.subtract(eye);
-            if (ray.length() > range - 0.15 || !hits(mod, eye, point.add(ray.normalize().scale(0.02)))) continue;
+            if (item == Items.BUCKET) {
+                if (sourceAim(mod, eye, range) == null) continue;
+            } else if (ray.length() > range - 0.15 || !hits(mod, eye, point.add(ray.normalize().scale(0.02)))) continue;
             double distance = p.distSqr(mod.getPlayer().blockPosition());
+            if (item == Items.BUCKET) distance += .4 * p.distSqr(click);
             if (distance < bestDistance) { bestDistance = distance; best = p.immutable(); }
         }
         return best;
@@ -134,6 +201,7 @@ public final class PortalBucketTask extends Task {
         var floor = world.apply(p.below());
         if (feet == null || !feet.isAir() || head == null || !head.isAir()
                 || floor == null || !floor.isSolidRender() || !floor.getFluidState().isEmpty()
+                || floor.is(Blocks.BRITTLE_ICE) || floor.is(Blocks.MAGMA_BLOCK)
                 || restricted.test(p) || restricted.test(p.above())) return false;
         Function<BlockPos, BlockState> forecast = pendingLava == null ? world
                 : q -> pendingLava.equals(q) ? Blocks.LAVA.defaultBlockState() : world.apply(q);
@@ -168,6 +236,7 @@ public final class PortalBucketTask extends Task {
 
     @Override
     protected void onStop(AltoClef mod, Task interruptTask) {
+        stopCentering(mod);
         mod.getInputControls().release(Input.CLICK_RIGHT);
         mod.getBehaviour().pop();
     }

@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** Loaded-first, frame-bounded flight sweeps and incremental dry landing-site selection. */
 public final class ElytraFlightTerrain implements ElytraRoutePlanner.Terrain {
@@ -121,15 +122,20 @@ public final class ElytraFlightTerrain implements ElytraRoutePlanner.Terrain {
         if (!finite(position) || !finite(direction) || mod.getPlayer() == null || mod.level() == null) return false;
         ensureFrame();
         Vec3 horizontal = direction.multiply(1, 0, 1);
-        if (horizontal.lengthSqr() < 1e-7 || !standingClear(position)) return false;
-        horizontal = horizontal.normalize();
-        Vec3 previous = position;
-        for (int index = 1; index <= 12; index++) {
-            Vec3 next = position.add(horizontal.scale(index * 8.0 / 12)).add(0, index, 0);
-            AABB body = mod.getPlayer().getDimensions(Pose.STANDING).makeBoundingBox(previous)
-                    .expandTowards(next.subtract(previous)).inflate(.06, 0, .06);
-            if (!clearBody(body)) return false;
-            previous = next;
+        if (horizontal.lengthSqr() < 1e-7) return false;
+        AABB standing = mod.getPlayer().getDimensions(Pose.STANDING).makeBoundingBox(position);
+        return takeoffSweep(standing, horizontal.normalize(), this::clearBody);
+    }
+
+    static boolean takeoffSweep(AABB standing, Vec3 horizontal, Predicate<AABB> clear) {
+        // TAKEOFF jumps in place with forward released. Sweep that vertical motion
+        // before checking forward clearance above the first step of a slope.
+        if (!clear.test(standing.expandTowards(0, 1.3, 0))) return false;
+        AABB body = standing.move(0, 1, 0).inflate(.06, 0, .06);
+        Vec3 step = horizontal.scale(8.0 / 12).add(0, 11.0 / 12, 0);
+        for (int index = 0; index < 12; index++) {
+            if (!clear.test(body.expandTowards(step))) return false;
+            body = body.move(step);
         }
         return true;
     }

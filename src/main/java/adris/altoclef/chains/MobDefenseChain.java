@@ -29,6 +29,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Blaze;
@@ -189,14 +190,25 @@ public class MobDefenseChain extends SingleTaskChain {
             return new Plan(Action.RECOVER, 65, null, null, null, null);
         }
         if (mod.getModSettings().shouldDealWithAnnoyingHostiles()) {
-            List<Entity> toDealWith = hostiles.stream().filter(entity -> !(entity instanceof Creaking)
-                    && !mod.getBehaviour().shouldExcludeFromForcefield(entity)).toList();
+            List<Entity> toDealWith = hostiles.stream().filter(entity -> canPursue(mod, entity)).toList();
             if (!toDealWith.isEmpty()) {
                 if (!canDealWith(mod, toDealWith)) return escapePlan(tick, Escape.HOSTILES, 80);
                 return new Plan(Action.KILL, 65, null, null, null, chooseCombatClass(mod, toDealWith));
             }
         }
         return Plan.NONE;
+    }
+
+    private boolean canPursue(AltoClef mod, Entity entity) {
+        if (entity instanceof Creaking || mod.getBehaviour().shouldExcludeFromForcefield(entity)
+                || !mod.getEntityTracker().isEntityReachable(entity)) return false;
+        // Let the current route leave the pond. Dodge, low-health escape and close defence
+        // are evaluated independently of optional pursuit.
+        if (entity.getType() == EntityTypes.DROWNED && (entity.isInWater() || mod.getPlayer().isInWater())) {
+            boolean engaged = _activeAction == Action.KILL && _combatClass == entity.getClass();
+            return entity.closerThan(mod.getPlayer(), engaged ? 5 : 3.5) && mod.getPlayer().hasLineOfSight(entity);
+        }
+        return true;
     }
 
     private Plan escapePlan(int tick, Escape kind, float priority) {
@@ -393,10 +405,14 @@ public class MobDefenseChain extends SingleTaskChain {
         if (selected.action == Action.KILL) {
             if (_combatTask == null || _combatClass != selected.combatClass) {
                 _combatClass = selected.combatClass;
-                Predicate<Entity> valid = entity -> entity instanceof Mob && !(entity instanceof Creaking)
-                        && !mod.getBehaviour().shouldExcludeFromForcefield(entity)
+                Predicate<Entity> valid = entity -> entity instanceof Mob && canPursue(mod, entity)
                         && EntityHelper.isAngryAtPlayer(mod, entity);
-                _combatTask = new KillEntitiesTask(valid, _combatClass);
+                _combatTask = new KillEntitiesTask(valid, _combatClass) {
+                    @Override protected Task getWanderTask(AltoClef mod) {
+                        // A lost defence target should never start an exploration route.
+                        return null;
+                    }
+                };
             }
             setTask(_combatTask);
             super.onTick(mod);

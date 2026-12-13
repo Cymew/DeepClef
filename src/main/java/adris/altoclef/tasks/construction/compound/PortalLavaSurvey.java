@@ -120,14 +120,58 @@ public final class PortalLavaSurvey {
     public static boolean dryStand(Function<BlockPos, BlockState> world, BlockPos pos) {
         return state(world, pos).isAir() && state(world, pos.above()).isAir()
                 && PortalCastPlan.fullBlock(state(world, pos.below()))
+                && !state(world, pos.below()).is(Blocks.BRITTLE_ICE)
+                && !state(world, pos.below()).is(Blocks.MAGMA_BLOCK)
                 && safeBoundary(world, pos) && safeBoundary(world, pos.above());
+    }
+
+    /** Pick a loaded dry exit above the waterline before allowing any excavation. */
+    public static BlockPos dryExit(Function<BlockPos, BlockState> world, BlockPos feet, Predicate<BlockPos> rejected) {
+        BlockPos best = null;
+        double distance = Double.MAX_VALUE;
+        for (BlockPos p : BlockPos.betweenClosed(feet.offset(-12, 0, -12), feet.offset(12, 3, 12))) {
+            double cost = feet.distSqr(p) + 4 * (p.getY() - feet.getY());
+            if (cost < distance && !p.equals(feet) && !rejected.test(p) && dryStand(world, p)) {
+                best = p.immutable();
+                distance = cost;
+            }
+        }
+        return best;
+    }
+
+    /** Bound each deep route to a short stair flight. Baritone still verifies every movement. */
+    public static BlockPos nextDescent(Function<BlockPos, BlockState> world, BlockPos feet, BlockPos bank,
+                                       Predicate<BlockPos> rejected) {
+        if (feet.getY() - bank.getY() <= 10) return bank;
+        BlockPos best = null;
+        double score = Double.MAX_VALUE;
+        for (Direction direction : HORIZONTAL) {
+            steps: for (int depth = 1; depth <= 8; depth++) {
+                BlockPos step = feet.relative(direction, depth).below(depth);
+                BlockState floor = world.apply(step.below());
+                if (floor == null || !PortalCastPlan.fullBlock(floor) || floor.is(Blocks.BRITTLE_ICE)
+                        || floor.is(Blocks.MAGMA_BLOCK)) break;
+                for (int height = 0; height <= 2; height++) {
+                    BlockPos cut = step.above(height);
+                    if (!(state(world, cut).isAir() ? safeBoundary(world, cut) : safeClearance(world, cut))) {
+                        break steps;
+                    }
+                }
+                double cost = Math.sqrt(step.distSqr(bank)) - depth;
+                if (depth >= 2 && cost < score && !rejected.test(step)) {
+                    best = step;
+                    score = cost;
+                }
+            }
+        }
+        return best;
     }
 
     public static boolean safeClearance(Function<BlockPos, BlockState> world, BlockPos pos) {
         BlockState b = state(world, pos);
         boolean natural = b.is(Blocks.STONE) || b.is(Blocks.DEEPSLATE) || b.is(Blocks.TUFF)
                 || b.is(Blocks.ANDESITE) || b.is(Blocks.GRANITE) || b.is(Blocks.DIORITE)
-                || b.is(Blocks.CALCITE) || b.is(Blocks.DIRT);
+                || b.is(Blocks.CALCITE) || b.is(Blocks.DIRT) || b.is(Blocks.GRASS_BLOCK);
         return natural && safeBoundary(world, pos)
                 && !(state(world, pos.above()).getBlock() instanceof net.minecraft.world.level.block.FallingBlock);
     }
@@ -141,14 +185,9 @@ public final class PortalLavaSurvey {
         return true;
     }
 
-    /** Pathing may cut a staircase but must not open a face of a lava pocket. */
+    /** Avoid opening either lava pockets or aquifers while cutting stairs. */
     public static boolean avoidMining(Function<BlockPos, BlockState> world, BlockPos pos) {
-        if (world.apply(pos) == null || lava(world, pos)) return true;
-        for (Direction side : Direction.values()) {
-            BlockPos neighbor = pos.relative(side);
-            if (world.apply(neighbor) == null || lava(world, neighbor)) return true;
-        }
-        return false;
+        return !safeBoundary(world, pos);
     }
 
     private static boolean lava(Function<BlockPos, BlockState> world, BlockPos pos) {

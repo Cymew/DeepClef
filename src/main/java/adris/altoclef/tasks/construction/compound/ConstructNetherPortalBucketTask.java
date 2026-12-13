@@ -54,13 +54,20 @@ public class ConstructNetherPortalBucketTask extends Task {
     private PortalDigApproachTask approach;
     private final Map<BlockPos, Integer> rejectedStands = new HashMap<>();
     private Object searchWorld;
-    private BlockPos lastProgressPos;
+    private BlockPos waypoint;
+    private final Set<BlockPos> failedWaypoints = new HashSet<>();
+    private final Set<BlockPos> failedApproaches = new HashSet<>();
+    private double bestDistance;
+    private int stalledTicks, routeTicks, exitAttempts;
+    private boolean walkingToDryGround;
     private BlockPos clearing;
     private boolean arrivedAtBank;
-    private int stageStarted, lastProgressTick;
     private final Set<BlockPos> ownedMold = new HashSet<>();
     private volatile Set<BlockPos> reservedPool = Set.of();
     private BlockPos lavaTarget;
+    private PortalBucketTask scoopTask;
+    private final Map<BlockPos, Integer> rejectedSources = new HashMap<>();
+    private int nextSourceScan;
     private BlockPos lastFrame;
     private PortalBucketTask pourTask;
 
@@ -86,10 +93,6 @@ public class ConstructNetherPortalBucketTask extends Task {
         // Protect the pool wall/floor while tunnelling; the casting phases own their own protections.
         mod.getBehaviour().avoidBlockBreaking(pos -> searchWorld == mod.level() && site != null && plan == null
                 && PortalLavaSurvey.avoidMining(p -> loadedBlock(mod, p), pos));
-        if (site != null && searchWorld == mod.level()) {
-            stageStarted = lastProgressTick = mod.getPlayer().tickCount;
-            lastProgressPos = mod.getPlayer().blockPosition();
-        }
         fluidTimer.reset();
     }
 
@@ -106,8 +109,12 @@ public class ConstructNetherPortalBucketTask extends Task {
             lit = false;
             reservedPool = Set.of();
             lavaTarget = lastFrame = null;
+            scoopTask = null;
+            rejectedSources.clear();
+            nextSourceScan = 0;
             pourTask = null;
             rejectedStands.clear();
+            failedApproaches.clear();
             resetSite();
         }
         if (plan == null) return findSite(mod);
@@ -261,11 +268,9 @@ public class ConstructNetherPortalBucketTask extends Task {
             rejectedStands.values().removeIf(expiry -> expiry <= player.tickCount);
             List<BlockPos> sources = exposedSources(mod, feet, SEARCH_RADIUS,
                     mod.level().getMinY(), Math.min(mod.level().getMaxY(), feet.getY() + SEARCH_ABOVE));
-            site = PortalLavaSurvey.select(feet, sources, p -> loadedBlock(mod, p), rejectedStands::containsKey);
+            site = PortalLavaSurvey.select(feet, sources, p -> loadedBlock(mod, p),
+                    p -> rejectedStands.containsKey(p) || failedApproaches.stream().anyMatch(b -> b.distSqr(p) <= 16 * 16));
             if (site != null) {
-                approach = new PortalDigApproachTask(site.stand());
-                stageStarted = lastProgressTick = player.tickCount;
-                lastProgressPos = feet;
                 Debug.logMessage("[DeepClef portal] verified lava at " + site.supply().toShortString()
                         + "; approaching the dry bank " + site.stand().toShortString());
                 return approachSite(mod);
@@ -279,31 +284,14 @@ public class ConstructNetherPortalBucketTask extends Task {
     private Task approachSite(AltoClef mod) {
         var player = mod.getPlayer();
         BlockPos feet = player.blockPosition();
-        int tick = player.tickCount;
         if (!PortalLavaSurvey.dryStand(p -> loadedBlock(mod, p), site.stand())
                 || !PortalCastPlan.lavaSource(PortalLavaSurvey.state(p -> loadedBlock(mod, p), site.supply()))) {
             return rejectSite(mod, "bank or lava source changed");
         }
-        if (!feet.equals(lastProgressPos)) {
-            lastProgressPos = feet;
-            lastProgressTick = tick;
-        }
-        if (tick - stageStarted > 20 * 180 || tick - lastProgressTick > 20 * 25) {
-            return rejectSite(mod, "no usable route or clearing progress");
-        }
         if (!arrivedAtBank) {
-            if (!approach.isFinished(mod)) {
-                if (feet.getY() > site.stand().getY() + 2 && !hasPickaxe(mod)) {
-                    setDebugState("Getting a pickaxe for the route to underground lava");
-                    // The crafting prerequisite has its own task; do not count it as a failed approach.
-                    stageStarted = lastProgressTick = tick;
-                    return TaskCatalogue.getItemTask(Items.STONE_PICKAXE, 1);
-                }
-                setDebugState("Descending to the dry lava bank at " + site.stand().toShortString());
-                return approach;
-            }
+            if (!feet.equals(site.stand()) || !player.onGround() || player.isInWater()) return approachBank(mod, feet);
             arrivedAtBank = true;
-            lastProgressTick = tick;
+            stalledTicks = 0;
             return null; // Stop path input before clearing or casting.
         }
 
@@ -313,11 +301,11 @@ public class ConstructNetherPortalBucketTask extends Task {
             if (!PortalLavaSurvey.safeClearance(q -> loadedBlock(mod, q), p)) {
                 return rejectSite(mod, "chamber is no longer dry and safe to clear");
             }
-            if (!p.equals(clearing)) { clearing = p; lastProgressTick = tick; }
+            if (!p.equals(clearing)) { clearing = p; stalledTicks = 0; }
             if (!hasPickaxe(mod)) {
-                stageStarted = lastProgressTick = tick;
                 return TaskCatalogue.getItemTask(Items.STONE_PICKAXE, 1);
             }
+            if (++stalledTicks > 20 * 25) return rejectSite(mod, "no clearing progress");
             setDebugState("Clearing safe headroom beside the lava pool");
             return new DestroyBlockTask(p);
         }
@@ -340,6 +328,59 @@ public class ConstructNetherPortalBucketTask extends Task {
         return null;
     }
 
+    private Task approachBank(AltoClef mod, BlockPos feet) {
+        var player = mod.getPlayer();
+        boolean wet = player.isInWater() || !block(mod, feet.below()).getFluidState().isEmpty();
+        if (approach != null && (approach.isFinished(mod) || wet && !walkingToDryGround)) {
+            if (wet) failedWaypoints.add(waypoint);
+            approach = null;
+            walkingToDryGround = false;
+        }
+        if (!wet && !walkingToDryGround && feet.getY() > site.stand().getY() + 2 && !hasPickaxe(mod)) {
+            setDebugState("Getting a pickaxe for the route to underground lava");
+            return TaskCatalogue.getItemTask(Items.STONE_PICKAXE, 1);
+        }
+        // Count only ticks owned by this task. Combat interrupts neither consume nor reset this budget.
+        if (approach == null) {
+            if (!wet && !player.onGround()) return null;
+            waypoint = wet ? null : PortalLavaSurvey.nextDescent(p -> loadedBlock(mod, p), feet,
+                    site.stand(), p -> failedWaypoints.stream().anyMatch(f -> f.distSqr(p) <= 36));
+            walkingToDryGround = waypoint == null;
+            if (walkingToDryGround && ++exitAttempts <= 3) {
+                waypoint = PortalLavaSurvey.dryExit(p -> loadedBlock(mod, p), feet, failedWaypoints::contains);
+            }
+            if (waypoint == null || failedWaypoints.contains(waypoint)) {
+                failedApproaches.add(site.stand());
+                return rejectSite(mod, "no safe dry route in this area");
+            }
+            approach = new PortalDigApproachTask(waypoint, walkingToDryGround);
+            bestDistance = Double.MAX_VALUE;
+            stalledTicks = routeTicks = 0;
+            Debug.logInternal("[DeepClef portal] " + (walkingToDryGround ? "dry exit " : "route stage ")
+                    + waypoint.toShortString());
+        }
+        double distance = feet.distSqr(waypoint);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            stalledTicks = 0;
+        }
+        stalledTicks++;
+        routeTicks++;
+        if (stalledTicks > 20 * (walkingToDryGround ? 8 : 25) || routeTicks > 20 * 90) {
+            failedWaypoints.add(waypoint);
+            approach = null;
+            if (failedWaypoints.size() >= 4 || waypoint.equals(site.stand())) {
+                failedApproaches.add(site.stand());
+                return rejectSite(mod, "stalled on approach");
+            }
+            Debug.logInternal("[DeepClef portal] stalled at " + feet.toShortString() + ", changing route");
+            return null;
+        }
+        setDebugState((walkingToDryGround ? "Leaving water or blocked ground via " : "Approaching lava bank via ")
+                + waypoint.toShortString());
+        return approach;
+    }
+
     private Task rejectSite(AltoClef mod, String reason) {
         Debug.logMessage("[DeepClef portal] reselecting bank " + site.stand().toShortString() + ": " + reason);
         rejectedStands.put(site.stand(), mod.getPlayer().tickCount + RETRY_TICKS);
@@ -350,6 +391,9 @@ public class ConstructNetherPortalBucketTask extends Task {
     private void resetSite() {
         site = null;
         approach = null;
+        failedWaypoints.clear();
+        walkingToDryGround = false;
+        exitAttempts = 0;
         clearing = null;
         arrivedAtBank = false;
         firstSearch = true;
@@ -392,15 +436,29 @@ public class ConstructNetherPortalBucketTask extends Task {
             }
             if (!has(mod, Items.LAVA_BUCKET)) {
                 if (!has(mod, Items.BUCKET)) return waiting("Waiting for the empty casting bucket");
-                if (lavaTarget == null || !PortalCastPlan.lavaSource(block(mod, lavaTarget))) {
+                int tick = mod.getPlayer().tickCount;
+                if (scoopTask != null && scoopTask.exhausted()) {
+                    rejectedSources.put(lavaTarget, tick + 20 * 30);
+                    scoopTask = null;
+                    Debug.logInternal("[DeepClef portal] changing inaccessible lava source " + lavaTarget.toShortString());
+                }
+                if (scoopTask == null || !PortalCastPlan.lavaSource(block(mod, lavaTarget))) {
+                    if (tick < nextSourceScan) return null;
+                    rejectedSources.values().removeIf(expiry -> expiry <= tick);
                     lavaTarget = exposedSources(mod, plan.origin, 16).stream()
-                            .filter(p -> !plan.isFrame(p) && !plan.isFluidSpace(p))
+                            .filter(p -> !rejectedSources.containsKey(p) && !plan.isFrame(p) && !plan.isFluidSpace(p))
                             .sorted(Comparator.comparingDouble(p -> p.distSqr(mod.getPlayer().blockPosition())))
                             .filter(p -> bucket(Items.BUCKET, p, null).hasSafeReach(mod)).findFirst().orElse(null);
+                    if (lavaTarget == null) {
+                        scoopTask = null;
+                        nextSourceScan = tick + 40;
+                        return waiting("No reachable exposed lava sources near this portal");
+                    }
+                    scoopTask = bucket(Items.BUCKET, lavaTarget, null);
                 }
-                if (lavaTarget == null) return waiting("No exposed lava sources remain near this portal");
-                return bucket(Items.BUCKET, lavaTarget, null);
+                return scoopTask;
             }
+            scoopTask = null;
             if (pourTask == null || !pourTask.canContinue(mod)) {
                 pourTask = null;
                 for (PortalCastPlan.Placement face : PortalCastPlan.facesFor(placement, p -> block(mod, p))) {

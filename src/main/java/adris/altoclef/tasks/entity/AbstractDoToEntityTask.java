@@ -145,9 +145,10 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
             double maintainDistance = _maintainDistance >= 0 ? _maintainDistance : playerReach - 1;
 
             boolean tooClose = sqDist < maintainDistance * maintainDistance;
+            boolean waterCombat = this instanceof AbstractKillEntityTask && mod.getPlayer().isInWater();
 
             // Step away if we're too close
-            if (tooClose) {
+            if (tooClose && !waterCombat) {
                 //setDebugState("Maintaining distance");
                 if (!mod.getClientBaritone().getCustomGoalProcess().isActive()) {
                     mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(new GoalRunAway(maintainDistance, entity.blockPosition()));
@@ -159,7 +160,7 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                     !mod.getMLGBucketChain().isFallingOhNo(mod) && mod.getMLGBucketChain().doneMLG() &&
                     !mod.getMLGBucketChain().isChorusFruiting() &&
                     mod.getClientBaritone().getPathingBehavior().isSafeToCancel() &&
-                    mod.getPlayer().onGround()) {
+                    (mod.getPlayer().onGround() || waterCombat && mod.getPlayer().hasLineOfSight(entity))) {
                 _progress.reset();
                 return onEntityInteract(mod, entity);
             } else if (!tooClose) {
@@ -172,6 +173,8 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                 // Move to target
                 return new GetToEntityTask(entity, maintainDistance);
             }
+            // The target is already close. Do not replace spacing or swimming with exploration.
+            if (this instanceof AbstractKillEntityTask) return null;
         }
         if (!mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
             return null;

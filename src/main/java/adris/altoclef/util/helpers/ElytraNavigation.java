@@ -69,7 +69,14 @@ public final class ElytraNavigation {
     public static Goal getRenderGoal() { return landing == null ? goal : new GoalBlock(net.minecraft.core.BlockPos.containing(landing)); }
 
     public static Outcome tick(AltoClef mod, Object requester, int x, int z, boolean landOnly) {
-        if (owner != requester || player != mod.getPlayer() || world != mod.level()) begin(mod, requester, x, z, landOnly);
+        return tick(mod, requester, x, z, landOnly, Float.NaN);
+    }
+
+    public static Outcome tick(AltoClef mod, Object requester, int x, int z, boolean landOnly, float takeoffYaw) {
+        if (owner != requester || player != mod.getPlayer() || world != mod.level()) {
+            begin(mod, requester, x, z, landOnly);
+            if (stage == Stage.TAKEOFF && Float.isFinite(takeoffYaw)) yaw = previousYaw = takeoffYaw;
+        }
         if (player == null || !player.isAlive() || player.isPassenger() || player.isInWater() || player.isInLava())
             return fail("飞行已停止：玩家、载具或液体状态不允许继续滑翔。");
         requestTick = player.tickCount;

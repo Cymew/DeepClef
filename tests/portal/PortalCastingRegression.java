@@ -61,6 +61,7 @@ public final class PortalCastingRegression {
         lavaContact.setAccessible(true);
         miningThroughWater();
         undergroundSurvey();
+        pondAboveDeepBank();
         flowHazardsAndEscape();
         for (Direction face : List.of(Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST)) {
             for (int depth : new int[]{1, 2, 4}) run(face, depth, true);
@@ -68,6 +69,41 @@ public final class PortalCastingRegression {
             run(face, 1, false);
         }
         System.out.println("Portal casting checks passed: " + checks);
+    }
+
+    private static void pondAboveDeepBank() {
+        BlockPos pond = new BlockPos(-56, 62, -173);
+        BlockPos bank = new BlockPos(-51, -54, -175);
+        var water = Blocks.WATER.defaultBlockState();
+        var rock = Blocks.STONE.defaultBlockState();
+        var air = Blocks.AIR.defaultBlockState();
+        java.util.function.Function<BlockPos, BlockState> world = p -> {
+            if (p.getY() > 62) return air;
+            if (p.getY() >= 60 && Math.abs(p.getX() - pond.getX()) <= 3
+                    && Math.abs(p.getZ() - pond.getZ()) <= 3) return water;
+            if (p.getY() == 61) return Blocks.GRASS_BLOCK.defaultBlockState();
+            return p.getY() == 62 ? air : rock;
+        };
+        check(PortalLavaSurvey.nextDescent(world, pond, bank, p -> false) == null,
+                "a water column cannot start a staircase");
+        check(PortalLavaSurvey.avoidMining(world, pond.below(3)), "do not breach an aquifer from below");
+        BlockPos exit = PortalLavaSurvey.dryExit(world, pond, p -> false);
+        check(exit != null && PortalLavaSurvey.dryStand(world, exit), "leave pond on dry ground");
+        BlockPos alternate = PortalLavaSurvey.dryExit(world, pond, exit::equals);
+        check(alternate != null && !alternate.equals(exit), "failed exit is not immediately reused");
+        check(PortalLavaSurvey.dryExit(p -> null, pond, p -> false) == null, "no speculative unloaded exit");
+        BlockPos feet = exit;
+        for (int i = 0; i < 25 && !feet.equals(bank); i++) {
+            BlockPos next = PortalLavaSurvey.nextDescent(world, feet, bank, p -> false);
+            check(next != null && next.getY() < feet.getY() && feet.getY() - next.getY() <= 10,
+                    "each segment makes bounded vertical progress");
+            check(next.equals(bank) || next.getX() != feet.getX() || next.getZ() != feet.getZ(),
+                    "stair waypoint is offset from the previous column");
+            feet = next;
+        }
+        check(feet.equals(bank), "staged descent reaches the original bank elevation");
+        check(!PortalBucketTask.safeCastingStand(p -> p.equals(exit.below())
+                ? Blocks.BRITTLE_ICE.defaultBlockState() : air, exit, p -> false, null), "no scooping from brittle ice");
     }
 
     private static void flowHazardsAndEscape() {

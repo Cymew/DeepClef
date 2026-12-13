@@ -20,6 +20,7 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
     private final Entity _entity;
     private final double _closeEnoughDistance;
     private final GoalFollowEntity _mountedGoal;
+    private int nextPathRequest;
     Block[] annoyingBlocks = new Block[]{
             Blocks.VINE,
             Blocks.NETHER_SPROUTS,
@@ -177,8 +178,11 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
             return _wanderTask;
         }
 
-        if (!mod.getClientBaritone().getCustomGoalProcess().isActive()) {
-            mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(new GoalFollowEntity(_entity, _closeEnoughDistance));
+        int tick = mod.getPlayer().tickCount;
+        if (!mod.getClientBaritone().getCustomGoalProcess().isActive() && tick >= nextPathRequest
+                && !_mountedGoal.isInGoal(mod.getPlayer().blockPosition())) {
+            mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(_mountedGoal);
+            nextPathRequest = tick + 10;
         }
 
         if (mod.getPlayer().closerThan(_entity, _closeEnoughDistance)) {

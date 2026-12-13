@@ -12,10 +12,7 @@ final class PortalDigApproachTask extends Task implements ITaskRequiresGrounded 
     private final BlockPos stand;
     private final GoalBlock goal;
     private final boolean walkingOnly;
-
-    PortalDigApproachTask(BlockPos stand) {
-        this(stand, false);
-    }
+    private int nextRequestTick;
 
     PortalDigApproachTask(BlockPos stand, boolean walkingOnly) {
         this.stand = stand;
@@ -39,15 +36,18 @@ final class PortalDigApproachTask extends Task implements ITaskRequiresGrounded 
     @Override
     protected Task onTick(AltoClef mod) {
         var process = mod.getClientBaritone().getCustomGoalProcess();
-        if (!process.isActive() && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
+        int tick = mod.getPlayer().tickCount;
+        if (!process.isActive() && tick >= nextRequestTick && !isFinished(mod)
+                && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
             process.setGoalAndPath(goal);
+            nextRequestTick = tick + 20;
         }
         return null;
     }
 
     @Override
     public boolean isFinished(AltoClef mod) {
-        return mod.getPlayer().onGround() && stand.equals(mod.getPlayer().blockPosition());
+        return mod.getPlayer().onGround() && !mod.getPlayer().isInWater() && stand.equals(mod.getPlayer().blockPosition());
     }
 
     @Override
@@ -64,6 +64,6 @@ final class PortalDigApproachTask extends Task implements ITaskRequiresGrounded 
 
     @Override
     protected String toDebugString() {
-        return (walkingOnly ? "Walk to portal ignition cell " : "Dig a safe route to portal bank ") + stand.toShortString();
+        return (walkingOnly ? "Walk to dry portal waypoint " : "Dig a safe route to portal bank ") + stand.toShortString();
     }
 }
