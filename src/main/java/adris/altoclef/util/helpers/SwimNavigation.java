@@ -493,7 +493,7 @@ public final class SwimNavigation {
         float targetYaw=horizontal<.08?yaw:(float)Math.toDegrees(Math.atan2(-delta.x,delta.z));
         float targetPitch=(float)-Math.toDegrees(Math.atan2(delta.y,Math.max(.05,horizontal)));
         yaw=SwimRoutePlanner.turn(yaw,targetYaw,14);
-        pitch=SwimRoutePlanner.turn(pitch,Mth.clamp(targetPitch,-80,80),10);
+        pitch=SwimRoutePlanner.turn(pitch,Math.clamp(targetPitch,-80,80),10);
         float error=Math.abs(Mth.wrapDegrees(targetYaw-yaw));
         // Native forward thrust is horizontal (yaw), even when pitch is vertical.
         // Use jump/sneak alone in a shaft instead of orbiting its centre with W held.
@@ -611,6 +611,6 @@ public final class SwimNavigation {
         return isActive()&&e==current.player?SpearHelper.interpolateYaw(current.previousYaw,current.yaw,t):fallback;
     }
     public static float getRenderPitch(Entity e,float t,float fallback) {
-        return isActive()&&e==current.player?Mth.lerp(Mth.clamp(t,0,1),current.previousPitch,current.pitch):fallback;
+        return isActive()&&e==current.player?Mth.lerp(Math.clamp(t,0,1),current.previousPitch,current.pitch):fallback;
     }
 }

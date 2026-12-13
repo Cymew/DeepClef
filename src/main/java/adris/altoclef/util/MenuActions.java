@@ -203,27 +203,40 @@ final class MenuActions {
         return container;
     }
 
+    private static net.minecraft.client.gui.components.inventory.SlotWidget slotAt(AbstractContainerScreen<?> screen, double x, double y) {
+        var child = screen.getChildAt(x, y).orElse(null);
+        if (child instanceof net.minecraft.client.gui.components.inventory.SlotGroup group)
+            child = group.getChildAt(x, y).orElse(null);
+        return child instanceof net.minecraft.client.gui.components.inventory.SlotWidget widget ? widget : null;
+    }
+
     private static List<Slot> visible(AbstractContainerScreen<?> screen) {
         MenuScreenAccess access = (MenuScreenAccess) screen;
         var result = new ArrayList<Slot>();
         for (Slot slot : screen.getMenu().slots) {
             if (!slot.isActive()) continue;
             int x = access.deepclefLeft() + slot.x + 8, y = access.deepclefTop() + slot.y + 8;
-            if (x >= 0 && y >= 0 && x < screen.width && y < screen.height && screen.getChildAt(x, y).isEmpty()
-                    && access.deepclefSlotAt(x, y) == slot) result.add(slot);
+            var widget = slotAt(screen, x, y);
+            if (x >= 0 && y >= 0 && x < screen.width && y < screen.height && widget != null && widget.slot() == slot) result.add(slot);
         }
         return result;
     }
 
+    private static int stonecutterStart(AbstractContainerScreen<?> screen) {
+        var area = ((adris.altoclef.mixins.StonecutterScreenAccess) screen).deepclefRecipeArea();
+        return area == null ? 0 : (int) (area.getScrollAmount() / 18) * 4;
+    }
+
     private static boolean readable(AbstractContainerScreen<?> screen, AbstractButton b) {
         int x = b.getX() + b.getWidth() / 2, y = b.getY() + b.getHeight() / 2;
-        return b.visible && b.active && x >= 0 && x < screen.width && y >= 0 && y < screen.height
+        return b.isVisible() && b.active && x >= 0 && x < screen.width && y >= 0 && y < screen.height
                 && screen.getChildAt(x, y).orElse(null) == b;
     }
 
     private static String buttonLabel(AbstractButton button) {
         var tip = ((WidgetTooltipAccess) button).deepclefTooltipHolder().get();
-        return buttonLabel(button.getMessage().getString(), tip == null ? "" : ((TooltipTextAccess) tip).deepclefTooltipText().getString());
+        return buttonLabel(button.getMessage().getString(), tip == null ? "" : ((TooltipTextAccess) tip).deepclefTooltipMessages().stream()
+                .map(net.minecraft.network.chat.Component::getString).collect(java.util.stream.Collectors.joining(" ")));
     }
 
     static String buttonLabel(String label, String help) {
@@ -312,7 +325,7 @@ final class MenuActions {
         }
         if (screen instanceof net.minecraft.client.gui.screens.inventory.StonecutterScreen
                 && menu instanceof net.minecraft.world.inventory.StonecutterMenu cutter && cutter.hasInputItem()) {
-            int start = ((adris.altoclef.mixins.StonecutterScreenAccess) screen).deepclefStartIndex();
+            int start = stonecutterStart(screen);
             observedCutStart = start;
             var choices = cutter.getVisibleRecipes().entries();
             if (choices.size() > 12) {
@@ -431,20 +444,11 @@ final class MenuActions {
 
     private String scrollPanel(Request r, double x, double y) {
         var target = screen;
-        var access = (MenuScreenAccess) target;
-        if (access.deepclefSlotAt(x, y) != null || !menu.getCarried().isEmpty() || placementPending())
+        if (slotAt(target, x, y) != null || !menu.getCarried().isEmpty() || placementPending())
             throw new IllegalArgumentException("请在列表区域滚动，先放好光标物品并等待摆料同步");
         return submitWithReceipt(r, () -> {
-            // Vanilla routes bundle wheel input via the physical mouse's last rendered slot.
-            var previous = access.deepclefHoveredSlot();
-            try {
-                access.deepclefSetHoveredSlot(null);
-                boolean handled = target.mouseScrolled(x, y, 0, r.scrollY);
-                return handled ? "窗口已接收一次滚轮；按新列表或画面判断是否翻动。"
-                        : "已发送一次滚轮，窗口未报告处理。";
-            } finally {
-                access.deepclefSetHoveredSlot(previous);
-            }
+            boolean handled = target.mouseScrolled(x, y, 0, r.scrollY);
+            return handled ? "窗口已接收一次滚轮；按新列表或画面判断是否翻动。" : "已发送一次滚轮，窗口未报告处理。";
         });
     }
 
@@ -452,7 +456,7 @@ final class MenuActions {
         if (!menu.getCarried().isEmpty() || placementPending())
             throw new IllegalArgumentException("请先放好光标物品并等待当前摆料完成");
         double x = layout.guiX(r.x), y = layout.guiY(r.y);
-        if (((MenuScreenAccess) screen).deepclefSlotAt(x, y) != null)
+        if (slotAt(screen, x, y) != null)
             throw new IllegalArgumentException("目标是标准槽位，请使用 slot_click");
         if (screen.getChildAt(x, y).orElse(null) instanceof AbstractButton b && buttons.values().stream().anyMatch(c -> c.widget == b))
             throw new IllegalArgumentException("目标是已列出的按钮，请使用 button_click");
@@ -502,9 +506,9 @@ final class MenuActions {
                         || !(screen instanceof net.minecraft.client.gui.screens.inventory.StonecutterScreen)
                         || !(menu instanceof net.minecraft.world.inventory.StonecutterMenu cutter))
                     throw new IllegalArgumentException("当前列表需要用 menu_view 定位，再按 frame_ref 和图内坐标滚动");
-                int start = ((adris.altoclef.mixins.StonecutterScreenAccess) screen).deepclefStartIndex();
+                int start = stonecutterStart(screen);
                 if (start != observedCutStart) throw new IllegalArgumentException("配方列表已滚动，请重新读取 menu");
-                if (r.scrollY > 0 ? start == 0 : start + 12 >= cutter.getNumberOfVisibleRecipes())
+                if (r.scrollY > 0 ? start == 0 : start + 12 >= cutter.getVisibleRecipes().size())
                     throw new IllegalArgumentException("此方向已到切石配方列表边缘");
                 var layout = MenuPanel.of(screen);
                 yield scrollPanel(r, layout.guiX(60), layout.guiY(22));
@@ -545,7 +549,7 @@ final class MenuActions {
                 var cut = cuts.get(r.ref);
                 if (cut != null && menu instanceof net.minecraft.world.inventory.StonecutterMenu cutter) {
                     var entries = cutter.getVisibleRecipes().entries();
-                    int start = ((adris.altoclef.mixins.StonecutterScreenAccess) screen).deepclefStartIndex();
+                    int start = stonecutterStart(screen);
                     if (cut.index < start || cut.index >= start + 12 || cut.index >= entries.size()
                             || entries.get(cut.index).recipe() != cut.recipe || !cutter.hasInputItem())
                         throw new IllegalArgumentException("切石配方已变化，请重新读取菜单");
@@ -569,7 +573,10 @@ final class MenuActions {
                 if (!mod.getSlotHandler().canDoSlotAction()) throw new IllegalArgumentException("点击间隔过短，本次未发送");
                 yield submit(r, () -> {
                     mod.getSlotHandler().registerSlotAction();
-                    ((MenuScreenAccess) screen).deepclefClick(slot, slot.index, r.click.equals("right") ? 1 : 0,
+                    var access = (MenuScreenAccess) screen;
+                    var widget = slotAt(screen, access.deepclefLeft() + slot.x + 8, access.deepclefTop() + slot.y + 8);
+                    if (widget == null || widget.slot() != slot) throw new IllegalArgumentException("槽位已变化，请重新读取菜单");
+                    access.deepclefClick(widget, slot.index, r.click.equals("right") ? 1 : 0,
                             r.click.equals("quick_move") ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
                 });
             }

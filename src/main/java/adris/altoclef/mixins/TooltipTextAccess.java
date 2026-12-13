@@ -7,5 +7,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(Tooltip.class)
 public interface TooltipTextAccess {
-    @Accessor("message") Component deepclefTooltipText();
+    @Accessor("messages") java.util.List<Component> deepclefTooltipMessages();
 }

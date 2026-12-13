@@ -16,6 +16,7 @@ import adris.altoclef.tasksystem.TaskRunner;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.helpers.LookHelper;
 import adris.altoclef.util.helpers.ElytraNavigation;
+import adris.altoclef.util.helpers.LandRouteWatch;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.time.TimerGame;
 import baritone.api.utils.Rotation;
@@ -33,11 +34,12 @@ import java.util.Optional;
 
 public class WorldSurvivalChain extends SingleTaskChain {
 
-    private enum Plan { NONE, LAVA, FIRE, DROWNING, EXTINGUISH, FIND_WATER, COLLECT_WATER, PORTAL_ESCAPE }
+    private enum Plan { NONE, LEAVE_ICE, LAVA, FIRE, DROWNING, EXTINGUISH, FIND_WATER, COLLECT_WATER, PORTAL_ESCAPE }
 
     private final TimerGame _wasInLavaTimer = new TimerGame(1);
     private final TimerGame _portalStuckTimer = new TimerGame(5);
     private BlockPos _extinguishWaterPosition;
+    private BlockPos iceExit;
     private Plan _plan = Plan.NONE;
     private BlockPos _plannedWaterPosition;
     private Rotation _plannedWaterRotation;
@@ -84,6 +86,22 @@ public class WorldSurvivalChain extends SingleTaskChain {
         // collection and ground escape must not take its camera or rocket hand.
         if (ElytraNavigation.ownsFlight(mod)) return Float.NEGATIVE_INFINITY;
 
+        var player = mod.getPlayer();
+        if (player.onGround() && !player.isPassenger()
+                && LandRouteWatch.brittleSupport(mod.level(), player.getX(), player.getY(), player.getZ())) {
+            var feet = player.blockPosition();
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                var next = feet.relative(direction);
+                double floor = LandRouteWatch.dryStance(mod.level(), next);
+                if (Double.isFinite(floor) && Math.abs(floor - player.getY()) <= .6
+                        && !mod.lavaNavigation().hazardous(next) && !mod.lavaNavigation().hazardous(next.above())) {
+                    iceExit = next;
+                    _plan = Plan.LEAVE_ICE;
+                    return 95;
+                }
+            }
+        }
+
         if (mod.getModSettings().shouldExtinguishSelfWithWater()) {
             if (mod.getPlayer().isOnFire() && !mod.getPlayer().hasEffect(MobEffects.FIRE_RESISTANCE)
                     && mod.level().dimension() != Level.NETHER) {
@@ -125,6 +143,7 @@ public class WorldSurvivalChain extends SingleTaskChain {
     @Override
     protected void onTick(AltoClef mod) {
         Task task = switch (_plan) {
+            case LEAVE_ICE -> new GetToBlockTask(iceExit);
             case LAVA -> new EscapeFromLavaTask();
             case FIRE -> new DoToClosestBlockTask(PutOutFireTask::new, Blocks.FIRE, Blocks.SOUL_FIRE);
             case FIND_WATER -> new EscapeFromLavaTask();

@@ -48,7 +48,7 @@ public final class LavaEscapeRoute {
                 if (!open(blocks.apply(next), fromLava) || !open(blocks.apply(next.above()), fromLava)) continue;
                 if (height == 1 && !open(blocks.apply(node.pos.above(2)), fromLava)) continue;
                 if (height == -1 && !open(blocks.apply(side.above()), fromLava)) continue;
-                if (!wet && !lava && (ground == null || !ground.isSolidRender() || !ground.getFluidState().isEmpty())) continue;
+                if (!wet && !lava && (ground == null || ground.is(Blocks.BRITTLE_ICE) || !ground.isSolidRender() || !ground.getFluidState().isEmpty())) continue;
                 boolean risk = unsafe(blocks, hazard, next);
                 if (risk && !fromLava && !unsafe(blocks, hazard, node.pos)) continue;
                 int score = node.cost + 1 + (height == 1 ? 1 : 0) + (lava ? 6 : risk ? 2 : 0);

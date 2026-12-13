@@ -1,7 +1,7 @@
-# Build DeepClef (Minecraft 26.3, Fabric).
+# Build DeepClef (Minecraft 26.4, Fabric).
 #
 # Gradle 8.14 must itself run on Java 21 (it does not support running on Java 25),
-# while compilation needs a Java 25 toolchain because MC 26.3 targets Java 25.
+# while compilation needs a Java 25 toolchain because MC 26.4 targets Java 25.
 
 name: Java CI with Gradle
 
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 25 (toolchain, required by Minecraft 26.3)
+      - name: Set up JDK 25 (toolchain, required by Minecraft 26.4)
         id: jdk25
         uses: actions/setup-java@v5
         with:

@@ -161,7 +161,7 @@ public final class MountedPathPlanner {
     }
 
     public static float steeringYaw(float current, float desired) {
-        return current + net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(desired - current), -35, 35);
+        return current + Math.clamp(net.minecraft.util.Mth.wrapDegrees(desired - current), -35, 35);
     }
 
     public static double stoppingDistance(double horizontalSpeed) {

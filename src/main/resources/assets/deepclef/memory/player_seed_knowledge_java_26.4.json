@@ -1,8 +1,94 @@
 {
   "schema_version": 1,
   "edition": "java",
-  "target_version": "26.3",
+  "target_version": "26.4",
   "cards": [
+    {
+      "id": "exploration.ice_caves",
+      "revision": 1,
+      "title": "探索冰封洞穴",
+      "group": "冰封洞穴",
+      "cues": [
+        "脆冰",
+        "brittle_ice",
+        "冰锥",
+        "冰晶",
+        "冻尸",
+        "冰冻",
+        "冰球"
+      ],
+      "advancement_ids": [],
+      "summary": "脆冰可能盖住裂隙。把停留、采集和落脚点选在稳定的地面上。",
+      "detail": {
+        "situation": "探索冰封洞穴",
+        "choices": [
+          {
+            "when": "看到裂纹",
+            "consider": "离开后裂纹仍会保留，优先绕过；已站在脆冰上时，先移到附近可靠的落脚点。"
+          },
+          {
+            "when": "需要采集",
+            "consider": "采集脆冰和浮冰需要精准采集；冰晶和冰锥可直接采集。留意头顶可能掉落的冰锥。"
+          },
+          {
+            "when": "遇到冻尸",
+            "consider": "冻尸会投掷冰球并可掉落冰球。穿皮革盔甲可防止冻结伤害。"
+          }
+        ],
+        "move_on": "在稳定地面恢复采集或前进。",
+        "limits": "矿洞与裂隙的形状随世界生成而变化。"
+      },
+      "related_ids": [],
+      "sources": [
+        "https://minecraft.wiki/w/Java_Edition_26.4",
+        "https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4"
+      ]
+    },
+    {
+      "id": "exploration.deep_freeze_recipes",
+      "revision": 1,
+      "title": "制作冰封洞穴相关物品",
+      "group": "冰封洞穴",
+      "cues": [
+        "雪砖",
+        "浮冰砖",
+        "磨制方解石",
+        "冰冻药水",
+        "冰冻之箭",
+        "freezing",
+        "Flurry"
+      ],
+      "advancement_ids": [],
+      "summary": "雪块、浮冰和方解石各有独立的建筑配方。冰球可用于酿造冰冻药水。",
+      "detail": {
+        "situation": "制作冰封洞穴相关物品",
+        "choices": [
+          {
+            "when": "制作雪砖",
+            "consider": "四个雪块合成四个雪砖。台阶、楼梯和墙在工作台制作。"
+          },
+          {
+            "when": "制作浮冰或方解石建筑",
+            "consider": "工作台和切石机都有配方；切石机中先放入原料，按显示的产物选择。"
+          },
+          {
+            "when": "酿造与制箭",
+            "consider": "粗制药水加冰球得到冰冻药水；红石可延长时间，火药可制成喷溅型，再用龙息得到滞留型。八支箭围住一瓶滞留型冰冻药水可制成八支冰冻之箭。"
+          },
+          {
+            "when": "寻找 Flurry 唱片",
+            "consider": "查找雪屋地下室的战利品箱。"
+          }
+        ],
+        "move_on": "核对工作站实际显示的输出及药水效果。",
+        "limits": "服务器数据包可能修改配方。"
+      },
+      "related_ids": [],
+      "sources": [
+        "https://minecraft.wiki/w/Java_Edition_26.4",
+        "https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4"
+      ]
+    },
     {
       "id": "survival.workstations",
       "revision": 1,

@@ -34,7 +34,7 @@ import sun.misc.Unsafe;
 import java.lang.reflect.Method;
 import java.util.*;
 
-/** Runs vanilla 26.3 water ticks and lava contact conversion on an in-memory block grid.
+/** Runs vanilla water ticks and lava contact conversion on an in-memory block grid.
  * No client, network or user save is opened. Navigation remains an in-game test concern.
  */
 public final class PortalCastingRegression {
@@ -50,12 +50,8 @@ public final class PortalCastingRegression {
         unsafe = (Unsafe) field.get(null);
         var bindTags = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class);
         bindTags.setAccessible(true);
-        for (Fluid f : List.of(Fluids.WATER, Fluids.FLOWING_WATER)) {
-            bindTags.invoke(BuiltInRegistries.FLUID.wrapAsHolder(f), List.of(FluidTags.WATER));
-        }
-        for (Fluid f : List.of(Fluids.LAVA, Fluids.FLOWING_LAVA)) {
-            bindTags.invoke(BuiltInRegistries.FLUID.wrapAsHolder(f), List.of(FluidTags.LAVA));
-        }
+        bindTags.invoke(BuiltInRegistries.FLUID.wrapAsHolder(Fluids.WATER), List.of(FluidTags.WATER));
+        bindTags.invoke(BuiltInRegistries.FLUID.wrapAsHolder(Fluids.LAVA), List.of(FluidTags.LAVA));
         // These are the only washed-away block types present in the fixture.
         for (var b : List.of(Blocks.AIR, Blocks.WATER, Blocks.LAVA)) {
             bindTags.invoke(BuiltInRegistries.BLOCK.wrapAsHolder(b), List.of(BlockTags.WASHED_AWAY_BY_FLUIDS));
@@ -424,7 +420,7 @@ public final class PortalCastingRegression {
         GameRules rules;
         RandomSource randomSource;
         long changes;
-        private Grid() { super(null, null, null, null, null, null, false, 0, List.of(), false); }
+        private Grid() { super(null, null, null, null, null, null, List.of(), false); }
         void raw(BlockPos p, BlockState state) { blocks.put(p.immutable(), state); }
         @Override public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
         @Override public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }

@@ -121,7 +121,8 @@ public final class LavaNavigationGuard {
         for (int i = start; i < Math.min(path.size(), start + 4); i++) {
             BlockPos step = path.get(i);
             if (step.equals(feet)) continue;
-            if (hazardous(step) || hazardous(step.above())) {
+            if (mod.level().getBlockState(step.below()).is(Blocks.BRITTLE_ICE)
+                    || hazardous(step) || hazardous(step.above())) {
                 behavior.forceCancel();
                 return;
             }

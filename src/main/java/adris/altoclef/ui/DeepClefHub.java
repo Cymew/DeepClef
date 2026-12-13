@@ -161,7 +161,7 @@ public final class DeepClefHub extends Screen {
         String shown=font.width(s)>limit?font.plainSubstrByWidth(s,Math.max(0,limit-font.width("…")))+"…":s;
         g.text(font,Component.literal(shown).getVisualOrderText(),x,y,color);
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor g,int mx,int my,float dt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor g) {
         g.fill(0,0,width,height,BG);g.fill(0,0,width,42,PANEL);g.fill(0,41,width,42,LINE);
         g.blit(Identifier.parse("altoclef:icon.png"),12,5,44,37,0f,1f,0f,1f);
         label(g,"DeepClef",51,8,INK,width-116);
@@ -179,7 +179,7 @@ public final class DeepClefHub extends Screen {
             sidebar(g);int left=canvas();
             g.fill(left,TOP,width-10,bottom(),PANEL);g.enableScissor(left,TOP,width-10,bottom());
             if(!status.isEmpty()) label(g,status,left+8,TOP+10,MUTED,width-left-25);
-            else if(tab==1)drawGraph(g,mx,my);
+            else if(tab==1)drawGraph(g,g.mouseX(),g.mouseY());
             else if(lines.isEmpty())label(g,"此存档暂无已保存的对话",left+8,TOP+12,MUTED,width-left-25);
             else for(int i=scroll/12;i<lines.size();i++){
                 int y=TOP+8+i*12-scroll;if(y>=bottom())break;
@@ -189,7 +189,7 @@ public final class DeepClefHub extends Screen {
             String hint=tab==1 ? (detail ? "滚轮阅读详情 · 点击返回图谱" : "拖动空白处 · Shift＋滚轮横移 · 点击节点查看详情")
                     : (messages.isEmpty() ? "" : messages.size()+" 条记录 · 滚轮翻阅");
             boolean zoomVisible=tab==1 && !detail && status.isEmpty();
-            for(Button button:zoomControls)button.visible=zoomVisible;
+            for(Button button:zoomControls)button.setVisible(zoomVisible);
             if(zoomVisible){
                 double percent=viewport.scale*100;
                 String pct=percent<1?"<1%":Math.round(percent)+"%";
@@ -201,9 +201,9 @@ public final class DeepClefHub extends Screen {
                 }
             }else label(g,hint,left,bottom()+4,MUTED,width-left-10);
         }
-        super.extractRenderState(g,mx,my,dt);
+        super.extractRenderState(g);
     }
-    @Override public void extractBackground(GuiGraphicsExtractor g,int mx,int my,float dt) {}
+    @Override public void extractBackground(GuiGraphicsExtractor g) {}
     private int trackHeight(){return Math.max(0,sideBottom()-2-LIST_TOP);}
     private int slots(){return (trackHeight()+2)/SAVE_ROW;}
     private int maxSideTop(){return Math.max(0,count()-slots());}

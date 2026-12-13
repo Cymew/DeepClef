@@ -42,7 +42,7 @@ repositories {
         url = 'https://babbaj.github.io/maven/'
     }
     flatDir {
-        // Bundled Baritone 1.20.0 (MC 26.3, altoclef-integrated fork). The jar is
+        // Bundled Baritone 1.20.0 (MC 26.4, altoclef-integrated fork). The jar is
         // committed under libs/ so the project builds anywhere (CI included).
         dirs 'libs'
     }
@@ -50,6 +50,7 @@ repositories {
 
 unimined.minecraft {
     version rootProject.minecraft_version
+    side 'client'
 
     mappings {
         mojmap()
@@ -73,7 +74,7 @@ dependencies {
     shadow 'com.fasterxml.jackson.core:jackson-annotations:2.17.2'
     shadow 'com.fasterxml.jackson.core:jackson-databind:2.17.2'
 
-    // Local Baritone 1.20.0 (MC 26.3). Bundled jar-in-jar like the old
+    // Local Baritone 1.20.0 (MC 26.4). Bundled jar-in-jar like the old
     // baritone-unoptimized-fabric setup, so the produced altoclef jar is self-contained.
     implementation 'baritone:baritone-fabric:1.20.0'
     include 'baritone:baritone-fabric:1.20.0'

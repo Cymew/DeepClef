@@ -8,7 +8,6 @@ import baritone.api.pathing.goals.GoalXZ;
 import baritone.api.utils.input.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
@@ -392,9 +391,9 @@ public final class BoatControlTask extends Task {
     private static Vec3 interactionPoint(LocalPlayer player, AbstractBoat boat) {
         AABB box = boat.getBoundingBox();
         Vec3 eye = player.getEyePosition();
-        return new Vec3(Mth.clamp(eye.x, box.minX + .02, box.maxX - .02),
-                Mth.clamp(eye.y, box.minY + .02, box.maxY - .02),
-                Mth.clamp(eye.z, box.minZ + .02, box.maxZ - .02));
+        return new Vec3(Math.clamp(eye.x, box.minX + .02, box.maxX - .02),
+                Math.clamp(eye.y, box.minY + .02, box.maxY - .02),
+                Math.clamp(eye.z, box.minZ + .02, box.maxZ - .02));
     }
 
     private static boolean clearInteraction(AltoClef mod, Vec3 point) {

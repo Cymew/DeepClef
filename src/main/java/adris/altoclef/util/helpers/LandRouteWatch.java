@@ -34,10 +34,15 @@ public final class LandRouteWatch {
         return Double.NaN;
     }
 
+    /** Thin coverings can still transmit a footstep to the ice below. */
+    public static boolean brittleSupport(BlockGetter level, double x, double footY, double z) {
+        return level.getBlockState(BlockPos.containing(x, footY - .25, z)).is(net.minecraft.world.level.block.Blocks.BRITTLE_ICE);
+    }
+
     public static double dryStance(ClientLevel level, BlockPos node) {
         if (!level.hasChunkAt(node) || !level.getFluidState(node).isEmpty()) return Double.NaN;
         double floor = floor(level,node);
-        if (!Double.isFinite(floor)) return Double.NaN;
+        if (!Double.isFinite(floor) || brittleSupport(level, node.getX() + .5, floor, node.getZ() + .5)) return Double.NaN;
         var body = new AABB(node.getX()+.2,floor+.001,node.getZ()+.2,
                 node.getX()+.8,floor+1.8,node.getZ()+.8);
         for (int y=(int)Math.floor(floor-.001); y<=Math.floor(body.maxY); y++) {

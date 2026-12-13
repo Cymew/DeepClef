@@ -13,9 +13,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +33,7 @@ import java.util.Locale;
  */
 public final class CommandAutoCompleter {
 
-    private static CommandDispatcher<ClientSuggestionProvider> _dispatcher = null;
+    private static CommandDispatcher<SuggestionContext> _dispatcher = null;
     private static int _revision = -1;
 
     private CommandAutoCompleter() {
@@ -64,7 +63,7 @@ public final class CommandAutoCompleter {
      * caller, which skips it in the reader before parsing. Rebuilt whenever new commands
      * are registered.
      */
-    public static CommandDispatcher<ClientSuggestionProvider> getDispatcher() {
+    public static CommandDispatcher<SuggestionContext> getDispatcher() {
         try {
             CommandExecutor executor = AltoClef.getCommandExecutor();
             if (executor != null && (_dispatcher == null || _revision != executor.getRevision())) {
@@ -77,19 +76,19 @@ public final class CommandAutoCompleter {
         return _dispatcher;
     }
 
-    private static CommandDispatcher<ClientSuggestionProvider> build(CommandExecutor executor) {
-        CommandDispatcher<ClientSuggestionProvider> dispatcher = new CommandDispatcher<>();
+    private static CommandDispatcher<SuggestionContext> build(CommandExecutor executor) {
+        CommandDispatcher<SuggestionContext> dispatcher = new CommandDispatcher<>();
         for (Command command : executor.allCommands()) {
             String name = command.getName();
             if (name == null || name.isEmpty()) {
                 continue;
             }
-            LiteralArgumentBuilder<ClientSuggestionProvider> literal = LiteralArgumentBuilder.literal(name);
+            LiteralArgumentBuilder<SuggestionContext> literal = LiteralArgumentBuilder.literal(name);
             ArgBase[] args = command.getArgList();
-            ArgumentBuilder<ClientSuggestionProvider, ?> current = literal;
+            ArgumentBuilder<SuggestionContext, ?> current = literal;
             int index = 0;
             for (ArgBase arg : args) {
-                ArgumentBuilder<ClientSuggestionProvider, ?> argNode = buildArgNode(arg, index);
+                ArgumentBuilder<SuggestionContext, ?> argNode = buildArgNode(arg, index);
                 current.then(argNode);
                 current = argNode;
                 ++index;
@@ -99,13 +98,13 @@ public final class CommandAutoCompleter {
         return dispatcher;
     }
 
-    private static ArgumentBuilder<ClientSuggestionProvider, ?> buildArgNode(ArgBase arg, int index) {
+    private static ArgumentBuilder<SuggestionContext, ?> buildArgNode(ArgBase arg, int index) {
         Class<?> type = arg.getType();
         String name = arg.getName();
         if (name == null || name.isEmpty()) {
             name = "arg" + index;
         }
-        RequiredArgumentBuilder<ClientSuggestionProvider, ?> builder;
+        RequiredArgumentBuilder<SuggestionContext, ?> builder;
         if (type == Integer.class) {
             builder = RequiredArgumentBuilder.argument(name, IntegerArgumentType.integer());
         } else if (type == Long.class) {
@@ -133,18 +132,18 @@ public final class CommandAutoCompleter {
         return builder;
     }
 
-    private static SuggestionProvider<ClientSuggestionProvider> itemSuggestions() {
+    private static SuggestionProvider<SuggestionContext> itemSuggestions() {
         return (ctx, builder) -> {
             List<String> names = new ArrayList<>();
             try {
                 names.addAll(TaskCatalogue.resourceNames());
             } catch (Throwable ignored) {
             }
-            return SharedSuggestionProvider.suggest(names, builder);
+            return SuggestionContext.suggest(names, builder);
         };
     }
 
-    private static SuggestionProvider<ClientSuggestionProvider> gotoSuggestions() {
+    private static SuggestionProvider<SuggestionContext> gotoSuggestions() {
         return (ctx, builder) -> {
             List<String> names = new ArrayList<>();
             try {
@@ -157,17 +156,17 @@ public final class CommandAutoCompleter {
             names.add("overworld");
             names.add("nether");
             names.add("end");
-            return SharedSuggestionProvider.suggest(names, builder);
+            return SuggestionContext.suggest(names, builder);
         };
     }
 
-    private static SuggestionProvider<ClientSuggestionProvider> enumSuggestions(Class<?> enumType) {
+    private static SuggestionProvider<SuggestionContext> enumSuggestions(Class<?> enumType) {
         return (ctx, builder) -> {
             List<String> names = new ArrayList<>();
             for (Object constant : enumType.getEnumConstants()) {
                 names.add(constant.toString().toLowerCase(Locale.ROOT));
             }
-            return SharedSuggestionProvider.suggest(names, builder);
+            return SuggestionContext.suggest(names, builder);
         };
     }
 }

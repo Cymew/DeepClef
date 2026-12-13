@@ -33,8 +33,8 @@ public final class WorldModeScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(g, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor g) {
+        super.extractRenderState(g);
         String[] lines = {getTitle().getString(), "助手等候指令。玩家模式将逐步加入自主游戏。",
                 "选定后绑定此存档或服务器。改选需手动编辑配置后重进。"};
         int y = height / 2 - 56;

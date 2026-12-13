@@ -2,7 +2,6 @@ package adris.altoclef.mixins;
 
 import adris.altoclef.eventbus.EventBus;
 import adris.altoclef.eventbus.events.ClientRenderEvent;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,7 +15,7 @@ public final class ClientUIMixin {
             method = "extractRenderState",
             at = @At("TAIL")
     )
-    private void clientRender(GuiGraphicsExtractor extractor, DeltaTracker tickDelta, CallbackInfo ci) {
-        EventBus.publish(new ClientRenderEvent(extractor, tickDelta));
+    private void clientRender(GuiGraphicsExtractor extractor, CallbackInfo ci) {
+        EventBus.publish(new ClientRenderEvent(extractor, extractor.deltaTracker()));
     }
 }

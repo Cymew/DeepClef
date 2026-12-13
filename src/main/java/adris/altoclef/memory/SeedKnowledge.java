@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 /** Read-only reference material, independent of every world and role database. */
 public final class SeedKnowledge {
-    private static final String FILE = "/assets/deepclef/memory/player_seed_knowledge_java_26.3.json";
+    private static final String FILE = "/assets/deepclef/memory/player_seed_knowledge_java_26.4.json";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern WORD = Pattern.compile("[a-z0-9_.:/-]+|[\\p{IsHan}]+");
     private static final Set<String> COMMON = Set.of("怎么","什么","可以","一个","现在","这个","还是","时候","东西","需要","没有","如何","一下","应该","知道","哪里","在哪");
@@ -44,7 +44,7 @@ public final class SeedKnowledge {
     static SeedKnowledge read(InputStream stream) throws IOException {
         if (stream == null) throw new IOException("Missing " + FILE);
         var pack = JSON.readValue(stream, Pack.class);
-        if (pack == null || pack.schema_version != 1 || !"java".equals(pack.edition) || !"26.3".equals(pack.target_version)
+        if (pack == null || pack.schema_version != 1 || !"java".equals(pack.edition) || !"26.4".equals(pack.target_version)
                 || pack.cards == null || pack.cards.isEmpty()) throw new IOException("Unsupported knowledge pack");
         Map<String,Entry> entries = new LinkedHashMap<>();
         for (Card c : pack.cards) {

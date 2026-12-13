@@ -6,5 +6,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(StonecutterScreen.class)
 public interface StonecutterScreenAccess {
-    @Accessor("startIndex") int deepclefStartIndex();
+    @Accessor("recipeArea") net.minecraft.client.gui.components.ScrollableLayout deepclefRecipeArea();
 }

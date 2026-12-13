@@ -8,9 +8,9 @@
 
 > **Note:** This is a vibe coding project — built through AI-assisted, conversation-driven iteration. Expect rough edges.
 
-DeepClef is an AI Minecraft agent for **Java Edition 26.3 (Wilderness Bound)** on Fabric, built upon [AltoClef](https://github.com/gaucho-matrero/altoclef). Powered by the **DeepSeek API**, it perceives what is actually around it, plans in steps, acts through native game inputs, and confirms every action against the real result instead of trusting its own narration.
+DeepClef is an AI Minecraft agent for **Java Edition 26.4 (Deep Freeze)** on Fabric, built upon [AltoClef](https://github.com/gaucho-matrero/altoclef). Powered by the **DeepSeek API**, it perceives what is actually around it, plans in steps, acts through native game inputs, and confirms every action against the real result instead of trusting its own narration.
 
-**Release `26.3-M1`.** The first release in which DeepClef can play by itself: it gets through the first day, decides what to do next, remembers what happened, and talks to the people around it.
+**26.4-M1.2** adds Deep Freeze items and recipes, including stonecutting and brewing, and avoids brittle ice when planning and rechecking walking routes.
 
 ---
 
@@ -174,8 +174,8 @@ The whole AltoClef task system was ported to 26.3, not just the model part:
 
 ## Installation
 
-1. Install [Fabric Loader](https://fabricmc.net/use/) **0.19.5+** for **Minecraft 26.3** (Java 25 runtime).
-2. Download `deepclef-26.3-M1.jar` from [Releases](../../releases/latest) and put it into your `mods` folder.
+1. Install [Fabric Loader](https://fabricmc.net/use/) **0.20.1+** for **Minecraft 26.4** (Java 25 runtime).
+2. Download `deepclef-26.4-M1.2.jar` from [Releases](../../releases/latest) and put it into your `mods` folder.
 3. Baritone is **bundled** — do not install a second Baritone.
 4. Remove any previous `altoclef-*.jar` or older DeepClef package to avoid conflicts. Fabric API is not required.
 5. Launch the game and join a world. On first use of `@ds` a screen asks for your DeepSeek API key.
@@ -237,7 +237,7 @@ Conversation history is stored per world/save and restored when you reconnect.
 
 ## Building from source
 
-Requirements: **JDK 25** (Minecraft 26.3 runs on Java 25), Gradle (wrapper included).
+Requirements: **JDK 25** (Minecraft 26.4 runs on Java 25), Gradle (wrapper included).
 
 ```bash
 ./gradlew build
@@ -249,7 +249,7 @@ The playable mod jar is produced as `build/libs/deepclef-<version>.jar`. The bun
 
 ## Compatibility
 
-- Minecraft `26.3`, Fabric Loader `>= 0.19.5`, Java 25.
+- Minecraft `26.4`, Fabric Loader `>= 0.20.1`, Java 25.
 - Fabric mod id is `deepclef`; `altoclef` is registered as a compatibility alias, and internal Java packages, `altoclef_*` model-tool names, settings files and saved context paths are unchanged — custom setups keep working.
 - Older DeepClef/AltoClef jars should be removed; two copies of the agent in one instance will fight over control.
 
@@ -274,4 +274,4 @@ Bundled [Baritone](https://github.com/cabaletta/baritone):
 - DeepClef / AltoClef code: **MIT** (see [LICENSE](LICENSE))
 - Bundled Baritone: **LGPL-3.0** (see `src/main/resources/licenses/`)
 
-The AI feature is optional — without an API key, DeepClef behaves as a fully-offline 26.3 port of AltoClef.
+The AI feature is optional — without an API key, DeepClef behaves as a fully-offline 26.4 port of AltoClef.

@@ -8,7 +8,8 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.multiplayer.ClientSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.SuggestionBox;
 import net.minecraft.util.FormattedCharSequence;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,7 +42,7 @@ public abstract class CommandSuggestionsMixin {
     @Shadow
     private boolean keepSuggestions;
     @Shadow
-    private ParseResults<ClientSuggestionProvider> currentParse;
+    private SuggestionBox.Result currentParse;
     @Shadow
     private boolean currentParseIsCommand;
     @Shadow
@@ -55,7 +56,7 @@ public abstract class CommandSuggestionsMixin {
     private List<FormattedCharSequence> commandUsage;
 
     @Invoker("updateUsageInfo")
-    public abstract void invokeUpdateUsageInfo(ParseResults<ClientSuggestionProvider> currentParse, Suggestions suggestions);
+    public abstract void invokeUpdateUsageInfo(ParseResults<SuggestionContext> currentParse, Suggestions suggestions);
 
     @Inject(method = "updateCommandInfo", at = @At("HEAD"), cancellable = true)
     private void altoclefHandleClientCommands(CallbackInfo ci) {
@@ -65,13 +66,13 @@ public abstract class CommandSuggestionsMixin {
             // Not an altoclef command; leave vanilla handling alone.
             return;
         }
-        CommandDispatcher<ClientSuggestionProvider> dispatcher = CommandAutoCompleter.getDispatcher();
+        CommandDispatcher<SuggestionContext> dispatcher = CommandAutoCompleter.getDispatcher();
         if (dispatcher == null || this.minecraft.player == null || this.minecraft.player.connection == null) {
             return;
         }
 
         // Mirror the vanilla state handling, but parse with altoclef's own dispatcher.
-        if (this.currentParse != null && !this.currentParse.getReader().getString().equals(command)) {
+        if (this.currentParse != null && !this.currentParse.parseResults().getReader().getString().equals(command)) {
             this.currentParse = null;
             this.currentParseIsCommand = false;
             this.currentParseIsMessage = false;
@@ -91,9 +92,9 @@ public abstract class CommandSuggestionsMixin {
             reader.setCursor(command.length());
         }
         int cursorPosition = this.input.getCursorPosition();
-        ClientSuggestionProvider source = this.minecraft.player.connection.getSuggestionsProvider();
+        SuggestionContext source = this.minecraft.player.connection.getSuggestionsProvider();
         if (this.currentParse == null) {
-            this.currentParse = dispatcher.parse(reader, source);
+            this.currentParse = SuggestionBoxAccess.deepclefCreate(dispatcher).parse(reader, source);
             // Altoclef commands are client-side only; they must work even on servers
             // that disallow "/" commands, so never flag them as server commands.
             this.currentParseIsCommand = false;
@@ -101,12 +102,14 @@ public abstract class CommandSuggestionsMixin {
         }
         int parseStart = this.onlyShowIfCursorPastError ? reader.getCursor() : prefixLength;
         if (!(cursorPosition < parseStart || this.suggestions != null && this.keepSuggestions)) {
-            this.pendingSuggestions = dispatcher.getCompletionSuggestions(this.currentParse, cursorPosition);
-            this.pendingSuggestions.thenAccept(suggestionResult -> {
-                if (!this.pendingSuggestions.isDone()) {
+            this.pendingSuggestions = this.currentParse.computeSuggestions(cursorPosition);
+            var request = this.pendingSuggestions;
+            var parsed = this.currentParse;
+            request.thenAccept(suggestionResult -> {
+                if (this.pendingSuggestions != request || this.currentParse != parsed) {
                     return;
                 }
-                this.invokeUpdateUsageInfo(this.currentParse, suggestionResult);
+                this.invokeUpdateUsageInfo(parsed.parseResults(), suggestionResult);
             });
         }
         ci.cancel();

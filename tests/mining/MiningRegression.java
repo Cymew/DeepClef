@@ -26,6 +26,7 @@ public final class MiningRegression {
         SharedConstants.tryDetectVersion();
         Bootstrap.bootStrap();
         var registries = VanillaRegistries.createWorldLookup();
+        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(registries).forEach(components -> components.apply());
         BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(registries).forEach(pending -> pending.apply());
         for (int start = 0; start < 9; start++) {
             for (int best = 0; best < 36; best++) {

@@ -5,7 +5,6 @@ import adris.altoclef.util.WoodType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -227,7 +226,7 @@ public class ItemHelper {
         }
     };
     // This is kinda jank ngl
-    private static final Map<MapColor, ColorfulItems> _colorMap = new HashMap<MapColor, ColorfulItems>() {
+    private static final Map<DyeColor, ColorfulItems> _colorMap = new HashMap<DyeColor, ColorfulItems>() {
         {
             p(DyeColor.RED, "red", Items.DYE.red(), Items.WOOL.red(), Items.BED.red(), Items.CARPET.red(), Items.STAINED_GLASS.red(), Items.STAINED_GLASS_PANE.red(), Items.DYED_TERRACOTTA.red(), Items.GLAZED_TERRACOTTA.red(), Items.CONCRETE.red(), Items.CONCRETE_POWDER.red(), Items.BANNER.red(), Items.DYED_SHULKER_BOX.red(), Blocks.WALL_BANNER.red());
             p(DyeColor.WHITE, "white", Items.DYE.white(), Items.WOOL.white(), Items.BED.white(), Items.CARPET.white(), Items.STAINED_GLASS.white(), Items.STAINED_GLASS_PANE.white(), Items.DYED_TERRACOTTA.white(), Items.GLAZED_TERRACOTTA.white(), Items.CONCRETE.white(), Items.CONCRETE_POWDER.white(), Items.BANNER.white(), Items.DYED_SHULKER_BOX.white(), Blocks.WALL_BANNER.white());
@@ -249,7 +248,7 @@ public class ItemHelper {
         }
 
         void p(DyeColor color, String colorName, Item dye, Item wool, Item bed, Item carpet, Item stainedGlass, Item stainedGlassPane, Item terracotta, Item glazedTerracotta, Item concrete, Item concretePowder, Item banner, Item shulker, Block wallBanner) {
-            put(color.getMapColor(), new ColorfulItems(color, colorName, dye, wool, bed, carpet, stainedGlass, stainedGlassPane, terracotta, glazedTerracotta, concrete, concretePowder, banner, shulker, wallBanner));
+            put(color, new ColorfulItems(color, colorName, dye, wool, bed, carpet, stainedGlass, stainedGlassPane, terracotta, glazedTerracotta, concrete, concretePowder, banner, shulker, wallBanner));
         }
     };
     private static final Map<WoodType, WoodItems> _woodMap = new HashMap<WoodType, WoodItems>() {
@@ -361,12 +360,8 @@ public class ItemHelper {
         return _strippedToLogs.getOrDefault(logItem, null);
     }
 
-    public static ColorfulItems getColorfulItems(MapColor color) {
-        return _colorMap.get(color);
-    }
-
     public static ColorfulItems getColorfulItems(DyeColor color) {
-        return getColorfulItems(color.getMapColor());
+        return _colorMap.get(color);
     }
 
     public static Collection<ColorfulItems> getColorfulItems() {

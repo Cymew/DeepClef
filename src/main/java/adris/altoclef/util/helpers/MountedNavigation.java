@@ -660,7 +660,7 @@ public final class MountedNavigation {
     }
 
     public static float getRenderPitch(Entity entity, float partial, float fallback) {
-        return canRender(entity) ? Mth.lerp(Mth.clamp(partial, 0, 1), _fromPitch, _toPitch) : fallback;
+        return canRender(entity) ? Mth.lerp(Math.clamp(partial, 0, 1), _fromPitch, _toPitch) : fallback;
     }
 
     private static boolean canRender(Entity entity) {
@@ -855,7 +855,7 @@ public final class MountedNavigation {
                             && z >= box.minZ - 0.005 && z <= box.maxZ + 0.005) top = Math.max(top, box.maxY);
                 }
             }
-            return top == -Double.MAX_VALUE ? Double.NaN : top;
+            return top == -Double.MAX_VALUE || LandRouteWatch.brittleSupport(mod.level(), x, top, z) ? Double.NaN : top;
         }
 
         @Override public boolean clearAt(Vec3 point) {

@@ -104,7 +104,7 @@ public final class BoatManeuverPlanner {
         Vec3 delta = target.subtract(state.position()).multiply(1, 0, 1);
         float desired = delta.horizontalDistance() < 1e-7 ? state.yaw() : BoatSteering.yawOf(delta);
         float error = Mth.wrapDegrees(desired - state.yaw());
-        double torque = curve ? Mth.clamp(error * .12, -3, 3) - state.angularVelocity() * retention
+        double torque = curve ? Math.clamp(error * .12, -3, 3) - state.angularVelocity() * retention
                 : error * .30 - state.angularVelocity() * retention * 1.15;
         boolean left = torque < -.5, right = torque > .5;
         var free = new BoatSteering.Input(left, right, false, false);

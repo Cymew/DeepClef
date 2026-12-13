@@ -32,6 +32,7 @@
     "DoorServerStateMixin",
     "ClientUIMixin",
     "CommandSuggestionsMixin",
+    "SuggestionBoxAccess",
     "EntryMixin",
     "LoadChunkMixin",
     "PlayerCollidesWithEntityMixin",

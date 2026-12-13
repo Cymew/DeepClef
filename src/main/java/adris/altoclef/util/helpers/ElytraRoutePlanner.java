@@ -134,7 +134,7 @@ public final class ElytraRoutePlanner {
 
     private Candidate simulate(State state, Request request, Terrain terrain, Manoeuvre manoeuvre,
                                long started, long budget) {
-        int maximum = Mth.clamp(request.rocketMaxTicks(), 21, 64);
+        int maximum = Math.clamp(request.rocketMaxTicks(), 21, 64);
         Candidate primary = rollout(state, request, terrain, manoeuvre, started, budget, maximum, 2, false);
         // An upper lifetime/late inventory acknowledgement cannot be treated as guaranteed thrust.
         // Launches retain their guaranteed minimum boost, while a landing must also survive its early end.
@@ -166,7 +166,7 @@ public final class ElytraRoutePlanner {
             float targetYaw = yawFor(position, velocity, request, localLanding) + manoeuvre.yawOffset;
             float targetPitch = pitchFor(position, velocity, request, localLanding) + manoeuvre.pitchBias;
             yaw = Mth.approachDegrees(yaw, targetYaw, request.phase() == Phase.LAND ? 10 : 7);
-            pitch = Mth.approach(pitch, Mth.clamp(targetPitch, -55, 50), 3);
+            pitch = Mth.approach(pitch, Math.clamp(targetPitch, -55, 50), 3);
             if (index == 0) { firstYaw = yaw; firstPitch = pitch; }
             // A newly used native rocket may attach after this movement or the next one.
             boolean boosted = !endedCurrentBoost && index < state.boostTicks()
@@ -198,7 +198,7 @@ public final class ElytraRoutePlanner {
         if (request.phase() != Phase.LAND) {
             if (Float.isFinite(cruisePitch)) return cruisePitch;
             double error = request.cruiseAltitude() - position.y;
-            return (float)Mth.clamp(-error * .7 + velocity.y * 11,
+            return (float)Math.clamp(-error * .7 + velocity.y * 11,
                     request.phase() == Phase.CLIMB ? -38 : -22, 22);
         }
         // The terrain probe may need several frames. Keep a real, bounded glide
@@ -208,7 +208,7 @@ public final class ElytraRoutePlanner {
         double distance = horizontal(position, request.landingPoint());
         double speed = velocity.horizontalDistance();
         if (landingStage == LandingPhase.APPROACH)
-            return (float)Mth.clamp(Math.toDegrees(Math.atan2(Math.max(0, height - 65), Math.max(24, distance))), 0, 30);
+            return (float)Math.clamp(Math.toDegrees(Math.atan2(Math.max(0, height - 65), Math.max(24, distance))), 0, 30);
         if (landingStage == LandingPhase.SPIRAL) return height > 80 ? 42 : 35;
         if (velocity.y < -.35) return speed > 1.05 ? -22 : -12;
         if (height < 12 && speed > 1.05) return -20;
@@ -231,7 +231,7 @@ public final class ElytraRoutePlanner {
         } else radial = radial.scale(1 / distance);
         double radius = orbitRadius(position, request);
         Vec3 tangent = new Vec3(-radial.z * orbitDirection, 0, radial.x * orbitDirection);
-        double correction = Mth.clamp((radius - distance) * .12, -1.5, 1.5);
+        double correction = Math.clamp((radius - distance) * .12, -1.5, 1.5);
         Vec3 desired = tangent.scale(.85).add(radial.scale(correction));
         // The native horizontal velocity follows the look vector with a ten-percent lag.
         Vec3 steering = desired.scale(1.8).subtract(velocity.multiply(.8, 0, .8));
@@ -252,7 +252,7 @@ public final class ElytraRoutePlanner {
     }
 
     private static double orbitRadius(Vec3 position, Request request) {
-        return finite(request.landingPoint()) ? Mth.clamp((position.y - request.landingPoint().y) * .035 + 10, 10, 20) : 24;
+        return finite(request.landingPoint()) ? Math.clamp((position.y - request.landingPoint().y) * .035 + 10, 10, 20) : 24;
     }
 
     private static boolean landingContact(Vec3 from, Vec3 to, Vec3 velocity, Request request) {

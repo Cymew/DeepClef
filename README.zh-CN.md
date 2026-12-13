@@ -8,9 +8,9 @@
 
 > **提示：** 这是一个 vibe coding 项目——由 AI 辅助、对话驱动迭代开发，可能存在粗糙之处。
 
-DeepClef 是一个运行在 **Java 版 26.3（Wilderness Bound）** + Fabric 上的 AI Minecraft 智能体，基于 [AltoClef](https://github.com/gaucho-matrero/altoclef) 构建。由 **DeepSeek API** 驱动，它会先看自己周围真正有什么，再分步规划，通过原版输入执行动作，并用真实的执行结果核对每一步，而不是相信自己的叙述。
+DeepClef 是一个运行在 **Java 版 26.4（Deep Freeze）** + Fabric 上的 AI Minecraft 智能体，基于 [AltoClef](https://github.com/gaucho-matrero/altoclef) 构建。由 **DeepSeek API** 驱动，它会先看自己周围真正有什么，再分步规划，通过原版输入执行动作，并用真实的执行结果核对每一步，而不是相信自己的叙述。
 
-**本次发布 `26.3-M1`。** 这是 DeepClef 第一次能够自己玩游戏：它要度过第一天，自己决定下一件事，记住发生过什么，并和身边的人聊天。
+**26.4-M1.2** 已接入新物品、工作台配方、切石配方和酿造资料。步行寻路会避开脆冰，并在执行路线时复查前方落脚点。
 
 ---
 
@@ -174,8 +174,8 @@ DeepClef 是一个运行在 **Java 版 26.3（Wilderness Bound）** + Fabric 上
 
 ## 安装
 
-1. 为 **Minecraft 26.3** 安装 [Fabric Loader](https://fabricmc.net/use/) **0.19.5+**（需要 Java 25 运行环境）。
-2. 从 [Releases](../../releases/latest) 下载 `deepclef-26.3-M1.jar` 并放进 `mods` 文件夹。
+1. 为 **Minecraft 26.4** 安装 [Fabric Loader](https://fabricmc.net/use/) **0.20.1+**（需要 Java 25 运行环境）。
+2. 从 [Releases](../../releases/latest) 下载 `deepclef-26.4-M1.2.jar` 并放进 `mods` 文件夹。
 3. Baritone 已**内置**——不要再安装第二个 Baritone。
 4. 删除旧的 `altoclef-*.jar` 或旧版 DeepClef，避免冲突。**不需要** Fabric API。
 5. 启动游戏并进入世界。首次使用 `@ds` 时会弹出窗口要求填写 DeepSeek API Key。
@@ -237,7 +237,7 @@ AltoClef 的经典指令全部可用：`@help`、`@get`、`@goto`、`@food`、`@
 
 ## 从源码构建
 
-需要：**JDK 25**（Minecraft 26.3 运行在 Java 25）+ Gradle（已附带 wrapper）。
+需要：**JDK 25**（Minecraft 26.4 运行在 Java 25）+ Gradle（已附带 wrapper）。
 
 ```bash
 ./gradlew build
@@ -249,7 +249,7 @@ AltoClef 的经典指令全部可用：`@help`、`@get`、`@goto`、`@food`、`@
 
 ## 兼容性
 
-- Minecraft `26.3`、Fabric Loader `>= 0.19.5`、Java 25
+- Minecraft `26.4`、Fabric Loader `>= 0.20.1`、Java 25
 - Fabric mod id 为 `deepclef`，同时注册了 `altoclef` 作为兼容别名；内部 Java 包名、`altoclef_*` 工具名、设置文件与存档上下文路径均保持不变——已有的配置可以继续使用
 - 请删除旧的 DeepClef/AltoClef jar；同一实例里放两份智能体会互相争夺控制权
 
@@ -274,4 +274,4 @@ AltoClef 的经典指令全部可用：`@help`、`@get`、`@goto`、`@food`、`@
 - DeepClef / AltoClef 代码：**MIT**（见 [LICENSE](LICENSE)）
 - 内置 Baritone：**LGPL-3.0**（见 `src/main/resources/licenses/`）
 
-AI 功能是可选的——不填 API Key 时，DeepClef 就是一份完全离线的 AltoClef 26.3 移植版。
+AI 功能是可选的——不填 API Key 时，DeepClef 就是一份完全离线的 AltoClef 26.4 移植版。

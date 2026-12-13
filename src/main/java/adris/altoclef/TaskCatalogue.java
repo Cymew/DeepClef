@@ -14,7 +14,6 @@ import adris.altoclef.util.helpers.SmithingTemplateCatalogue;
 import adris.altoclef.util.helpers.NativeSmithingRecipes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
 import net.minecraft.world.entity.monster.spider.Spider;
@@ -85,6 +84,38 @@ public class TaskCatalogue {
             mine("granite", MiningRequirement.WOOD, Blocks.GRANITE, Items.GRANITE);
             mine("diorite", MiningRequirement.WOOD, Blocks.DIORITE, Items.DIORITE);
             mine("calcite", MiningRequirement.WOOD, Blocks.CALCITE, Items.CALCITE);
+            mine("ice_crystal", Items.ICE_CRYSTAL);
+            mine("icicle", Items.ICICLE);
+            mob("ice_ball", Items.ICE_BALL, net.minecraft.world.entity.monster.zombie.Frostbite.class);
+            simple("packed_ice", Items.PACKED_ICE, count -> new HarvestIceOrSnowTask(Items.PACKED_ICE, count)).dontMineIfPresent();
+            simple("brittle_ice", Items.BRITTLE_ICE, count -> new HarvestIceOrSnowTask(Items.BRITTLE_ICE, count)).dontMineIfPresent();
+            simple("snowball", Items.SNOWBALL, count -> new HarvestIceOrSnowTask(Items.SNOWBALL, count)).dontMineIfPresent();
+            shapedRecipe2x2Block("snow_block", Items.SNOW_BLOCK, "snowball").dontMineIfPresent();
+            simple("music_disc_flurry", Items.MUSIC_DISC_FLURRY, count -> new CollectChestLootTask(Items.MUSIC_DISC_FLURRY, count));
+            // Feature-gated and Creative items can be identified without promising a survival acquisition task.
+            _nameToItemMatches.put("chiseled_soulshale", new Item[]{Items.CHISELED_SOULSHALE});
+            _nameToItemMatches.put("frostbite_spawn_egg", new Item[]{Items.FROSTBITE_SPAWN_EGG});
+            shapedRecipe2x2("calcite_pillar", Items.CALCITE_PILLAR, 2, "calcite", o, "calcite", o);
+            shapedRecipeSlab("calcite_slab", Items.CALCITE_SLAB, "calcite");
+            shapedRecipeStairs("calcite_stairs", Items.CALCITE_STAIRS, "calcite");
+            shapedRecipeWall("calcite_wall", Items.CALCITE_WALL, "calcite");
+            shapedRecipe2x2("chiseled_packed_ice", Items.CHISELED_PACKED_ICE, 1, "packed_ice_brick_slab", o, "packed_ice_brick_slab", o);
+            shapedRecipeSlab("packed_ice_brick_slab", Items.PACKED_ICE_BRICK_SLAB, "packed_ice_bricks");
+            shapedRecipeStairs("packed_ice_brick_stairs", Items.PACKED_ICE_BRICK_STAIRS, "packed_ice_bricks");
+            shapedRecipeWall("packed_ice_brick_wall", Items.PACKED_ICE_BRICK_WALL, "packed_ice_bricks");
+            shapedRecipe2x2Block("packed_ice_bricks", Items.PACKED_ICE_BRICKS, 4, "packed_ice");
+            shapedRecipe2x2Block("polished_calcite", Items.POLISHED_CALCITE, 4, "calcite");
+            shapedRecipeSlab("polished_calcite_brick_slab", Items.POLISHED_CALCITE_BRICK_SLAB, "polished_calcite_bricks");
+            shapedRecipeStairs("polished_calcite_brick_stairs", Items.POLISHED_CALCITE_BRICK_STAIRS, "polished_calcite_bricks");
+            shapedRecipeWall("polished_calcite_brick_wall", Items.POLISHED_CALCITE_BRICK_WALL, "polished_calcite_bricks");
+            shapedRecipe2x2Block("polished_calcite_bricks", Items.POLISHED_CALCITE_BRICKS, 4, "polished_calcite");
+            shapedRecipeSlab("polished_calcite_slab", Items.POLISHED_CALCITE_SLAB, "polished_calcite");
+            shapedRecipeStairs("polished_calcite_stairs", Items.POLISHED_CALCITE_STAIRS, "polished_calcite");
+            shapedRecipeWall("polished_calcite_wall", Items.POLISHED_CALCITE_WALL, "polished_calcite");
+            shapedRecipeSlab("snow_brick_slab", Items.SNOW_BRICK_SLAB, "snow_bricks").dontMineIfPresent();
+            shapedRecipeStairs("snow_brick_stairs", Items.SNOW_BRICK_STAIRS, "snow_bricks").dontMineIfPresent();
+            shapedRecipeWall("snow_brick_wall", Items.SNOW_BRICK_WALL, "snow_bricks").dontMineIfPresent();
+            shapedRecipe2x2Block("snow_bricks", Items.SNOW_BRICKS, 4, "snow_block").dontMineIfPresent();
             mine("tuff", MiningRequirement.WOOD, Blocks.TUFF, Items.TUFF);
             mine("netherrack", MiningRequirement.WOOD, Blocks.NETHERRACK, Items.NETHERRACK).forceDimension(Dimension.NETHER);
             mine("magma_block", MiningRequirement.WOOD, Blocks.MAGMA_BLOCK, Items.MAGMA_BLOCK).forceDimension(Dimension.NETHER);
@@ -931,8 +962,7 @@ public class TaskCatalogue {
 
     private static void colorfulTasks(String baseName, Function<ItemHelper.ColorfulItems, Item> getMatch, BiFunction<ItemHelper.ColorfulItems, Integer, ResourceTask> getTask) {
         for (DyeColor dCol : DyeColor.values()) {
-            MapColor mCol = dCol.getMapColor();
-            ItemHelper.ColorfulItems color = ItemHelper.getColorfulItems(mCol);
+            ItemHelper.ColorfulItems color = ItemHelper.getColorfulItems(dCol);
             String prefix = color.colorName;
             put(prefix + "_" + baseName, new Item[]{getMatch.apply(color)}, count -> getTask.apply(color, count));
         }

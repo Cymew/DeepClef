@@ -542,7 +542,7 @@ public final class SpearHelper {
     public static Vec3 aimPoint(Vec3 eye, AABB box) {
         double inset = Math.min(0.15, box.getYsize() / 4);
         return new Vec3((box.minX + box.maxX) / 2,
-                Mth.clamp(eye.y, box.minY + inset, box.maxY - inset),
+                Math.clamp(eye.y, box.minY + inset, box.maxY - inset),
                 (box.minZ + box.maxZ) / 2);
     }
 
@@ -665,7 +665,7 @@ public final class SpearHelper {
     }
 
     public static float interpolateYaw(float from, float to, float partial) {
-        return from + Mth.wrapDegrees(to - from) * Mth.clamp(partial, 0, 1);
+        return from + Mth.wrapDegrees(to - from) * Math.clamp(partial, 0, 1);
     }
 
     public static float getRenderYaw(Entity entity, float partial, float vanilla) {
@@ -673,7 +673,7 @@ public final class SpearHelper {
     }
 
     public static float getRenderPitch(Entity entity, float partial, float vanilla) {
-        return canInterpolate(entity) ? Mth.lerp(Mth.clamp(partial, 0, 1), _renderFromPitch, _renderToPitch) : vanilla;
+        return canInterpolate(entity) ? Mth.lerp(Math.clamp(partial, 0, 1), _renderFromPitch, _renderToPitch) : vanilla;
     }
 
     private static boolean canInterpolate(Entity entity) {

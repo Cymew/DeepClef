@@ -227,7 +227,7 @@ public final class BoatSteering {
     }
 
     private static Input turnRoad(State state,float bearing,double retention) {
-        double rate=Mth.clamp(Mth.wrapDegrees(bearing-state.yaw)*.12,-3,3);
+        double rate=Math.clamp(Mth.wrapDegrees(bearing-state.yaw)*.12,-3,3);
         double torque=rate-state.angularVelocity*retention;
         boolean left=torque<-.5,right=torque>.5;
         Input free=new Input(left,right,false,false),back=new Input(left,right,false,true);
@@ -246,7 +246,7 @@ public final class BoatSteering {
         float desiredYaw = bearing;
         if (braking && speed > .004) {
             Vec3 excess = state.velocity.subtract(desiredVelocity);
-            desiredYaw = motion + Mth.clamp(Mth.wrapDegrees(yawOf(excess) - motion), -45, 45);
+            desiredYaw = motion + Math.clamp(Mth.wrapDegrees(yawOf(excess) - motion), -45, 45);
         } else if (speed > .02) {
             // Friction feed-forward plus a damped velocity response. Trying to
             // correct the entire lateral error in one tick causes ice slalom.
@@ -255,12 +255,12 @@ public final class BoatSteering {
             if (correction.horizontalDistance() > .01) {
                 // Unbounded acceleration bearings turn a nearly correct ice
                 // velocity into repeated ninety-degree counter-steering.
-                desiredYaw = bearing + Mth.clamp(Mth.wrapDegrees(yawOf(correction) - bearing), -35, 35);
+                desiredYaw = bearing + Math.clamp(Mth.wrapDegrees(yawOf(correction) - bearing), -35, 35);
             }
         }
         if (wanted == 0 && speed <= .004) desiredYaw = state.yaw;
         float error = Mth.wrapDegrees(desiredYaw - state.yaw);
-        double desiredRate = Mth.clamp(error * .12, -3, 3);
+        double desiredRate = Math.clamp(error * .12, -3, 3);
         double torque = desiredRate - state.angularVelocity * retention;
         boolean left = torque < -.5, right = torque > .5;
         Input best = new Input(left, right, false, false);

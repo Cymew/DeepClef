@@ -127,8 +127,8 @@ public class DeepSeekKeyScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
         int x = this.width / 2 - 150;
         graphics.text(this.font, Component.literal("首次使用 @ds 需要配置 DeepSeek API Key").getVisualOrderText(),
                 x, this.height / 2 - 62, 0xCCCCCC);

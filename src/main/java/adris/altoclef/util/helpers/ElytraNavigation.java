@@ -277,7 +277,7 @@ public final class ElytraNavigation {
         return isActive() && entity == player ? SpearHelper.interpolateYaw(previousYaw, yaw, partialTick) : fallback;
     }
     public static float getRenderPitch(Entity entity, float partialTick, float fallback) {
-        return isActive() && entity == player ? Mth.lerp(Mth.clamp(partialTick, 0, 1), previousPitch, pitch) : fallback;
+        return isActive() && entity == player ? Mth.lerp(Math.clamp(partialTick, 0, 1), previousPitch, pitch) : fallback;
     }
     public static void release(AltoClef mod, Object requester) { if (owner == requester) releaseAll(mod); }
     public static void releaseAll(AltoClef mod) {

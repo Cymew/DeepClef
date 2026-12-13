@@ -10,7 +10,6 @@ import adris.altoclef.util.helpers.MountedNavigation;
 import adris.altoclef.util.helpers.SpearHelper;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -220,9 +219,9 @@ public final class BoatRecoveryTask extends Task {
     }
 
     private static Vec3 nearestPoint(Vec3 eye, AABB box) {
-        return new Vec3(Mth.clamp(eye.x, box.minX + .02, box.maxX - .02),
-                Mth.clamp(eye.y, box.minY + .02, box.maxY - .02),
-                Mth.clamp(eye.z, box.minZ + .02, box.maxZ - .02));
+        return new Vec3(Math.clamp(eye.x, box.minX + .02, box.maxX - .02),
+                Math.clamp(eye.y, box.minY + .02, box.maxY - .02),
+                Math.clamp(eye.z, box.minZ + .02, box.maxZ - .02));
     }
 
     private boolean hasWalkingChild() {

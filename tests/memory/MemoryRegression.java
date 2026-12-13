@@ -31,8 +31,9 @@ public final class MemoryRegression {
         if(Boolean.getBoolean("memory.packaged")) check(org.sqlite.JDBC.class.getProtectionDomain().getCodeSource().getLocation()
                 .equals(MemoryStore.class.getProtectionDomain().getCodeSource().getLocation()),"SQLite and mod loaded from same mod jar");
         var book = SeedKnowledge.book();
-        check(book.size() == 13, "all delivered seed cards loaded");
+        check(book.size() == 15, "all delivered seed cards loaded");
         check(book.search("矿洞里的高炉用完要带走吗", "", "").getFirst().id().equals("survival.workstations"), "portable workstation advice");
+        check(book.search("脆冰", "", "").getFirst().id().equals("exploration.ice_caves"), "brittle ice advice");
         var night = book.search("没有床，天黑以后怎么办", "", "");
         check(!night.isEmpty() && night.getFirst().id().equals("survival.first_night"), "first night cue");
         var dragon = book.search("打末影龙", "", "minecraft:end/kill_dragon");

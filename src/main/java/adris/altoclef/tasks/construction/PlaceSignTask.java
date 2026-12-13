@@ -104,7 +104,7 @@ public class PlaceSignTask extends Task {
                 }
 
                 // Add newline
-                screen.keyPressed(new KeyEvent(257, 36, 0));
+                screen.keyPressed(new KeyEvent(257, 36, 0, false));
                 //Debug.logMessage("NEW LINE ADDED BEFORE: " + c);
             }
             // keycode don't matter

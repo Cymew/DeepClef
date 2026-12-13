@@ -265,7 +265,7 @@ public final class ElytraFlightTerrain implements ElytraRoutePlanner.Terrain {
         return !state.getFluidState().isEmpty() || state.is(BlockTags.FIRE) || state.is(BlockTags.CLIMBABLE)
                 || state.is(Blocks.CACTUS) || state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CAMPFIRE)
                 || state.is(Blocks.SOUL_CAMPFIRE) || state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.WITHER_ROSE)
-                || state.is(Blocks.COBWEB) || state.is(Blocks.POWDER_SNOW);
+                || state.is(Blocks.COBWEB) || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.BRITTLE_ICE);
     }
     private static boolean finite(Vec3 value) {
         return value != null && Double.isFinite(value.x) && Double.isFinite(value.y) && Double.isFinite(value.z);
@@ -293,7 +293,7 @@ public final class ElytraFlightTerrain implements ElytraRoutePlanner.Terrain {
 
         Optional<Vec3> update(Vec3 requested, int tick, int requestedRadius, LandingProbe probe,
                               Function<Vec3, LandingValidation> recheck, BooleanSupplier budgetSpent) {
-            int boundedRadius = Mth.clamp(requestedRadius, 3, 96);
+            int boundedRadius = Math.clamp(requestedRadius, 3, 96);
             if (target == null || target.subtract(requested).horizontalDistanceSqr() > 16 || radius != boundedRadius) {
                 target = requested; radius = boundedRadius; offsets = landingOffsets(radius);
                 cached = null; cursor = rejectedCount = 0; rejected = new boolean[offsets.length];
